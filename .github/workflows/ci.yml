@@ -40,6 +40,7 @@ jobs:
           channel: stable
           flutter-version: '3.50.3'
           cache: true
+      - uses: gradle/actions/setup-gradle@v4
       - run: python3 tools/prepare_platforms.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos

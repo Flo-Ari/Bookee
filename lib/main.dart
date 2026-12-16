@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart' as selector;
 import 'package:share_plus/share_plus.dart';
 import 'database.dart';
 import 'ledger_store.dart';
@@ -97,10 +97,10 @@ class _HomeState extends State<Home> {
     await widget.db.replace(s);await _load();notice('恢复成功');
   }
   Future<void> importWorkbook() async=>action(()async{
-    final picked=await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:['xlsx'],withData:true);
+    final picked=await selector.openFile(acceptedTypeGroups:const [selector.XTypeGroup(
+      label:'Excel',extensions:['xlsx'],mimeTypes:['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])]);
     if(picked==null)return;
-    final f=picked.files.single;
-    final bytes=f.bytes;if(bytes==null)throw StateError('无法读取文件');await restore(bytes);
+    await restore(await picked.readAsBytes());
   });
   Future<void> configureCloud() async => action(()async{
     final (url,token)=await CloudBackup.config();

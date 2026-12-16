@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.1.0-alpha.2 — Android build compatibility
-- Upgrade file_picker to 11.0.2, use the static picker API, and pin the CI Flutter version to the known test toolchain.
+- Replace the incompatible Android file picker with Flutter's maintained file_selector plugin for Excel import, and pin the CI Flutter version to the known test toolchain.
 - Publish an explicitly marked debug-signed Android test APK and checksums only after CI passes. Production signing remains a separate step.
 
 ## v0.1.0-alpha.1 — Development baseline
