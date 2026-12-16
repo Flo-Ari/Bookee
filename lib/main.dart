@@ -97,7 +97,7 @@ class _HomeState extends State<Home> {
     await widget.db.replace(s);await _load();notice('恢复成功');
   }
   Future<void> importWorkbook() async=>action(()async{
-    final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['xlsx'],withData:true);
+    final picked=await FilePicker.pickFiles(type:FileType.custom,allowedExtensions:['xlsx'],withData:true);
     if(picked==null)return;
     final f=picked.files.single;
     final bytes=f.bytes;if(bytes==null)throw StateError('无法读取文件');await restore(bytes);

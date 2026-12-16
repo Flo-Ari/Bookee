@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.0-alpha.2 — Android build compatibility
+- Upgrade file_picker to 11.0.2, use the static picker API, and pin the CI Flutter version to the known test toolchain.
+- Publish an explicitly marked debug-signed Android test APK and checksums only after CI passes. Production signing remains a separate step.
+
 ## v0.1.0-alpha.1 — Development baseline
 - Offline income/expense CRUD and period/category statistics.
 - Excel export/import with confirmed full restore, optional manually triggered private R2 backup.
