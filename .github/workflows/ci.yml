@@ -1,0 +1,117 @@
+name: Verify and build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline-tag:
+    # User requested a source-only development baseline tag; never overwrite it.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          if git ls-remote --exit-code --tags origin refs/tags/v0.1.0-alpha.1 >/dev/null; then
+            echo "Baseline tag already exists; no change."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a v0.1.0-alpha.1 -m "Development baseline; source only, not a verified signed release" "$GITHUB_SHA"
+            git push origin refs/tags/v0.1.0-alpha.1
+          fi
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: python3 tools/prepare_platforms.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: node --test cloud/worker.test.js
+      - run: |
+          flutter build web --release --base-href /
+          cp tools/serve_preview.py build/web/打开预览.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-preview
+          path: build/web/
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Set up release signing
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing secrets absent. Source tag only: no installable signed release."
+            exit 0
+          fi
+          python3 tools/prepare_platforms.py
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ledger.jks"
+          export STORE_FILE="$RUNNER_TEMP/ledger.jks"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          def prop(value): return value.replace('\\','\\\\').replace('\n','\\n').replace('\r','\\r')
+          values={'storeFile':os.environ['STORE_FILE'],'storePassword':os.environ['STORE_PASSWORD'],'keyAlias':os.environ['KEY_ALIAS'],'keyPassword':os.environ['KEY_PASSWORD']}
+          Path('android/key.properties').write_text('\n'.join(f'{k}={prop(v)}' for k,v in values.items())+'\n')
+          PY
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Build and verify signed release
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          flutter pub get
+          flutter build apk --release
+          mkdir -p release
+          cp build/app/outputs/flutter-apk/app-release.apk release/pocket-ledger.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs release/pocket-ledger.apk
+          python3 tools/release_manifest.py --tag "$GITHUB_REF_NAME" --apk release/pocket-ledger.apk --out release/update.json
+          (cd release && sha1sum pocket-ledger.apk > SHA1SUMS && sha256sum pocket-ledger.apk > SHA256SUMS)
+      - name: Publish signed GitHub Release
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" release/pocket-ledger.apk release/update.json release/SHA1SUMS release/SHA256SUMS --verify-tag --generate-notes "${args[@]}"

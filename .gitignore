@@ -1,0 +1,25 @@
+.dart_tool/
+build/
+android/
+.flutter-plugins-dependencies
+.idea/
+*.iml
+cloud/node_modules/
+cloud/.wrangler/
+cloud/.dev.vars
+# Financial records and private signing material are never source code.
+*.xlsx
+*.db
+*.db-wal
+*.db-shm
+*.jks
+*.keystore
+*.p12
+key.properties
+.env
+.env.*
+private/
+*.apk
+web/
+__pycache__/
+*.pyc

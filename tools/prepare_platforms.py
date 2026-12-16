@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Create deterministic platform shell, then overlay the project's native installer."""
+from pathlib import Path
+import shutil, subprocess, tempfile, re
+root=Path(__file__).resolve().parents[1]
+if not shutil.which('flutter'):
+    raise SystemExit('Flutter SDK not found on PATH')
+with tempfile.TemporaryDirectory() as parent:
+    temp=Path(parent)/'pocket_ledger'
+    subprocess.run(['flutter','create','--no-pub','--platforms=android,web','--org','cn.personal.ledger','--project-name','pocket_ledger',str(temp)],check=True)
+    for platform in ('android','web'):
+        target=root/platform
+        if not target.exists():
+            shutil.copytree(temp/platform,target)
+manifest=root/'android/app/src/main/AndroidManifest.xml'
+source=manifest.read_text(encoding='utf-8').replace('android:label="pocket_ledger"','android:label="日常账本"')
+permissions=[]
+for name in ['INTERNET','REQUEST_INSTALL_PACKAGES']:
+    if f'android.permission.{name}' not in source:
+        permissions.append(f'<uses-permission android:name="android.permission.{name}" />')
+if permissions:
+    source=source.replace('<application','\n    '.join(permissions)+'\n    <application',1)
+if 'updatefiles' not in source:
+    provider='''<provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updatefiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
+        </provider>'''
+    source=source.replace('</application>',provider+'\n    </application>',1)
+manifest.write_text(source,encoding='utf-8')
+activity=root/'android/app/src/main/kotlin/cn/personal/ledger/pocket_ledger/MainActivity.kt'
+activity.parent.mkdir(parents=True,exist_ok=True)
+shutil.copy2(root/'android-template/MainActivity.kt',activity)
+paths=root/'android/app/src/main/res/xml/update_paths.xml'
+paths.parent.mkdir(parents=True,exist_ok=True)
+shutil.copy2(root/'android-template/update_paths.xml',paths)
+gradle=root/'android/app/build.gradle.kts'
+if not gradle.exists():raise SystemExit('Requires current Flutter Kotlin Gradle template; inspect generated app/build.gradle')
+s=gradle.read_text()
+if 'ledgerSigningProperties' not in s:
+    s='import java.util.Properties\nimport java.io.FileInputStream\n\n'+s
+    s=s.replace('android {','''val ledgerSigningFile = rootProject.file("key.properties")
+val ledgerSigningProperties = Properties().apply {
+    if (ledgerSigningFile.exists()) load(FileInputStream(ledgerSigningFile))
+}
+android {
+    if (ledgerSigningFile.exists()) {
+        signingConfigs {
+            create("release") {
+                keyAlias = ledgerSigningProperties["keyAlias"] as String
+                keyPassword = ledgerSigningProperties["keyPassword"] as String
+                storeFile = file(ledgerSigningProperties["storeFile"] as String)
+                storePassword = ledgerSigningProperties["storePassword"] as String
+            }
+        }
+    }
+''',1)
+    pattern=r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)'
+    s,n=re.subn(pattern,'signingConfig = if (ledgerSigningFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")',s,count=1)
+    if n!=1:raise SystemExit('Android Gradle release signing template changed; inspect before continuing')
+    s+='\n dependencies { implementation("androidx.core:core:1.13.1") }\n'
+    gradle.write_text(s)
+print('Prepared Android installer + Flutter web preview')
