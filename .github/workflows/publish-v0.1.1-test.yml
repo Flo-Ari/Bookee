@@ -1,0 +1,33 @@
+name: Publish verified 0.1.1 test package
+on:
+  push:
+    branches: ['release/v0.1.1-alpha.1']
+    paths: ['.github/workflows/publish-v0.1.1-test.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  prerelease:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify prior CI and publish test artifact
+        run: |
+          set -euo pipefail
+          run=50064244144
+          sha=88e018f5e8c50a2c1493f625519e4e2f1215fefa
+          tag=v0.1.1-alpha.1
+          test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" = success
+          test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .head_sha)" = "$sha"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Test release already exists; never overwrite."
+            exit 0
+          fi
+          mkdir -p release
+          gh run download "$run" --name android-debug-apk --dir release
+          test -f release/app-debug.apk
+          mv release/app-debug.apk release/bookee-v0.1.1-test.apk
+          (cd release && sha256sum bookee-v0.1.1-test.apk > SHA256SUMS)
+          gh release create "$tag" release/bookee-v0.1.1-test.apk release/SHA256SUMS --target "$sha" --prerelease --title "bookee v0.1.1 测试版" --notes "CI 已通过 Flutter 分析、测试、Web 和 Android 构建。此 APK 为调试签名测试包，并非可长期覆盖更新的正式签名版。请勿卸载旧版本，除非已经安全导出并验证自己的账本备份。正式应用内更新仍待公开发布仓库授权。"
