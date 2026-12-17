@@ -8,13 +8,14 @@ class LedgerWorkbook {
     'History':['year','category','amount_yuan'],
     'Transactions':['id','type','category','amount_yuan','date','note'],
     'Categories':['type','category'],
+    'Budgets':['month','category','amount_yuan'],
   };
   static Uint8List encode(LedgerSnapshot snapshot) {
     final book=Excel.createExcel();
     for(final e in headers.entries) {
       book[e.key].appendRow(e.value.map((v)=>TextCellValue(v)).toList());
     }
-    book['Meta'].appendRow([TextCellValue('format_version'),IntCellValue(1)]);
+    book['Meta'].appendRow([TextCellValue('format_version'),IntCellValue(2)]);
     for(final h in snapshot.history) {
       book['History'].appendRow([IntCellValue(h.year),TextCellValue(h.category),DoubleCellValue(h.cents / 100)]);
     }
@@ -23,6 +24,9 @@ class LedgerWorkbook {
     }
     for(final kv in snapshot.categories.entries) {
       for(final c in kv.value) { book['Categories'].appendRow([TextCellValue(kv.key),TextCellValue(c)]); }
+    }
+    for(final b in snapshot.budgets){
+      book['Budgets'].appendRow([TextCellValue(b.month),TextCellValue(b.category),DoubleCellValue(b.cents/100)]);
     }
     book.setDefaultSheet('History');
     book.delete('Sheet1');
@@ -35,6 +39,7 @@ class LedgerWorkbook {
     final rows=<String,List<List<String>>>{};
     for(final e in headers.entries) {
       final sheet=book.tables[e.key];
+      if(sheet==null&&e.key=='Budgets') continue; // version 1 files did not contain budgets
       if(sheet==null) throw FormatException('缺少工作表 ${e.key}');
       final data=sheet.rows.map((row)=>row.map((c)=>c?.value?.toString()??'').toList()).toList();
       if(data.isEmpty || data.first.length<e.value.length) throw FormatException('工作表 ${e.key} 表头无效');
@@ -43,7 +48,9 @@ class LedgerWorkbook {
       }
       rows[e.key]=data.skip(1).where((r)=>r.any((v)=>v.trim().isNotEmpty)).map((r)=>List.generate(e.value.length,(i)=>i<r.length?r[i]:'')).toList();
     }
-    if(!rows['Meta']!.any((r)=>r[0]=='format_version'&&r[1]=='1')) throw const FormatException('不支持的备份版本');
+    final versions=rows['Meta']!.where((r)=>r[0]=='format_version').map((r)=>r[1]).toList();
+    if(versions.length!=1||!['1','2'].contains(versions.single)) throw const FormatException('不支持的备份版本');
+    if(versions.single=='2'&&!rows.containsKey('Budgets')) throw const FormatException('缺少 Budgets 工作表');
     int positive(String value) {
       final v=parseMoney(value);
       if(v==null||v>999999999999) throw const FormatException('金额必须为正数（单位：元，最多两位小数）');
@@ -81,6 +88,14 @@ class LedgerWorkbook {
       final name=requiredText(r[1]);
       if(!list.contains(name)) list.add(name);
     }
-    return LedgerSnapshot(h,transactions,cats);
+    final budgets=<LedgerBudget>[];
+    final budgetKeys=<String>{};
+    for(final r in rows['Budgets']??<List<String>>[]){
+      if(!validMonth(r[0]))throw const FormatException('预算月份格式应为 YYYY-MM');
+      final category=r[1].trim();
+      if(!budgetKeys.add('${r[0]}|$category'))throw const FormatException('预算重复');
+      budgets.add(LedgerBudget(r[0],category,positive(r[2])));
+    }
+    return LedgerSnapshot(h,transactions,cats,budgets:budgets);
   }
 }

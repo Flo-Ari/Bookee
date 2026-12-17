@@ -1,0 +1,46 @@
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_common_ffi.dart' as ffi;
+import 'package:pocket_ledger/database_native.dart';
+import 'package:pocket_ledger/models.dart';
+
+void main(){
+  ffi.sqfliteFfiInit();
+  databaseFactory=ffi.databaseFactoryFfi;
+  test('旧版 SQLite 升级保留交易和分类，预算跨重启保存和完整恢复',() async{
+    final dir=await Directory.systemTemp.createTemp('pocket-ledger-migration');
+    final path='${dir.path}/test.db';
+    try{
+      final old=await openDatabase(path,version:1,onCreate:(d,_)async{
+        await d.execute("CREATE TABLE entries(id TEXT PRIMARY KEY,type TEXT NOT NULL,category TEXT NOT NULL,cents INTEGER NOT NULL,date TEXT NOT NULL,note TEXT NOT NULL)");
+        await d.execute('CREATE TABLE history(year INTEGER NOT NULL,category TEXT NOT NULL,cents INTEGER NOT NULL,PRIMARY KEY(year,category))');
+        await d.execute('CREATE TABLE categories(type TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(type,name))');
+        await d.insert('entries',{'id':'legacy','type':'expense','category':'餐饮','cents':1234,'date':'2026-12-01','note':'旧账单'});
+        await d.insert('history',{'year':2025,'category':'旅行','cents':11111});
+        await d.insert('categories',{'type':'expense','name':'餐饮'});
+      });
+      await old.close();
+      final db=LedgerDatabase(databasePath:path);
+      await db.open();
+      final initial=await db.snapshot();
+      expect(initial.entries.single.note,'旧账单');
+      expect(initial.history.single.cents,11111);
+      expect(initial.budgets,isEmpty);
+      await db.saveBudget(const LedgerBudget('2026-12','',50000));
+      await db.saveBudget(const LedgerBudget('2026-12','餐饮',10000));
+      await db.db.close();
+      final reopened=LedgerDatabase(databasePath:path);
+      await reopened.open();
+      final all=await reopened.snapshot();
+      expect(all.budgets.length,2);
+      expect(budgetSpent(all,all.budgets.first),1234);
+      await reopened.removeBudget('2026-12','餐饮');
+      expect((await reopened.snapshot()).budgets.length,1);
+      await reopened.replace(all);
+      expect((await reopened.snapshot()).budgets.length,2);
+      expect((await reopened.snapshot()).entries.single.id,'legacy');
+      await reopened.db.close();
+    }finally{await dir.delete(recursive:true);}
+  });
+}

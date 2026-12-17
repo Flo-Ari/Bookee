@@ -6,7 +6,9 @@ Android-first offline ledger. Native Flutter + SQLite, portable Excel, optional 
 源码只包含模拟数据与分类名称。首次安装安卓应用为空账本；真实年度汇总请从单独保管的 Excel 文件导入。用户提供的图片不含逐笔日期，因此历史汇总仅进入年度统计；切勿伪造明细。Git 和发布 APK 不携带私人消费金额。
 
 ## 功能
-- 收入/支出、周/月/年统计、分类排行，新增/编辑/删除本地明细。
+- 收入/支出、周/月/年统计、分类排行和占比环形图、按日/月的明细消费趋势。
+- 分类快捷录入、历史备注建议、明细搜索筛选、收支日历和指定日期补记。
+- 按自然月的总预算和分类预算、超支提示；预算保存于 SQLite，并随 Excel 与手动云备份迁移。旧版 Excel 可直接导入。
 - SQLite 整数分存储；Excel .xlsx 人民币元，双向导入导出；导入完整替换，二次确认。
 - 无需联网使用，手动共享 Excel 到云盘，或使用私有 R2 备份。
 - Android 设置中手动检查应用更新，私有 GitHub Release 经 Worker 转发；校验 SHA-1、SHA-256、应用 ID、版本号及签名，由 Android 系统确认安装。
@@ -64,4 +66,4 @@ BACKUP_TOKENS 是 JSON 对象，从随机访问令牌到独立命名空间的映
 - 文件为明文 Excel（HTTPS 和私有访问控制，不是端到端加密）；运营者/Cloudflare 账户管理员有可能接触内容。建议定期保留独立离线备份。
 
 ## 当前验证状态
-源代码已实现，Node Worker 模拟测试、Python 清单与校验值验证已运行。当前本地开发环境没有 Flutter/Android SDK，Flutter analyze、widget tests、构建 APK 和 Web、R2 真部署及实际 Android 覆盖安装待 GitHub CI/本机验证。
+源代码已实现，Node Worker 模拟测试、Python 清单与校验值验证已运行。alpha.2 已通过 CI 并发布测试 APK。alpha.3 增加预算数据库升级、Excel 向后兼容与交互回归测试，以 GitHub Actions 最新结果为准；真机、R2 部署和正式签名覆盖安装仍需验证。

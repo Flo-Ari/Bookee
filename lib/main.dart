@@ -12,6 +12,8 @@ import 'workbook.dart';
 import 'cloud.dart';
 import 'updater.dart';
 
+part 'ledger_views.dart';
+
 const ink=Color(0xFF183B36);
 const accent=Color(0xFF297D70);
 const canvas=Color(0xFFF5F7F3);
@@ -50,6 +52,11 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   LedgerSnapshot? data;
   int page=0;
+  DateTime selectedDay=DateTime.now();
+  String recordCategory='',recordType='';
+  LedgerPeriod? recordPeriod;
+  int recordScope=0;
+  bool showDistribution=false;
   LedgerPeriod period=LedgerPeriod('年',DateTime.now());
   String type='expense';
   bool busy=false;
@@ -72,10 +79,10 @@ class _HomeState extends State<Home> {
     await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text(title),content:Text(description),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('取消')),
       FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('确认'))]))??false;
-  Future<void> edit([LedgerEntry? initial]) async {
+  Future<void> edit([LedgerEntry? initial,DateTime? date]) async {
     if(data==null)return;
     final result=await showModalBottomSheet<LedgerEntry>(context:context,isScrollControlled:true,
-      useSafeArea:true,builder:(c)=>Editor(data!.categories,initial:initial));
+      useSafeArea:true,builder:(c)=>Editor(data!.categories,initial:initial,initialDate:date,entries:data!.entries));
     if(result!=null) await action(()async{await widget.db.save(result);await _load();notice('已保存到本机');});
   }
   Future<void> delete(LedgerEntry e) async {
@@ -93,7 +100,7 @@ class _HomeState extends State<Home> {
     final s=LedgerWorkbook.decode(bytes);
     if(!mounted)return;
     if(!await confirm('恢复并替换本机账本？',
-      '文件包含 ${s.entries.length} 条明细、${s.history.length} 条历史分类汇总。确认后将替换本机所有数据，请先单独导出当前账本。')) return;
+      '文件包含 ${s.entries.length} 条明细、${s.history.length} 条历史分类汇总、${s.budgets.length} 条预算。确认后将替换本机所有数据，请先单独导出当前账本。')) return;
     await widget.db.replace(s);await _load();notice('恢复成功');
   }
   Future<void> importWorkbook() async=>action(()async{
@@ -136,19 +143,31 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar:AppBar(title:Text(kIsWeb?'日常账本 · 预览':['日常账本','账单明细','数据与备份'][page],style:const TextStyle(fontWeight:FontWeight.w700)),
+      appBar:AppBar(title:Text(kIsWeb?'日常账本 · 预览':['日常账本','账单明细','收支日历','预算管理','数据与备份'][page],style:const TextStyle(fontWeight:FontWeight.w700)),
         actions:[if(page==0) IconButton(tooltip:'回到今天',onPressed:()=>setState(()=>period=LedgerPeriod(period.kind,DateTime.now())),icon:const Icon(Icons.today_outlined))]),
       body:data==null
         ? Center(child:error==null?const CircularProgressIndicator():Text('读取失败：$error'))
-        : IndexedStack(index:page,children:[overview(),records(),settings()]),
-      floatingActionButton:page!=2&&data!=null?FloatingActionButton.extended(
-        backgroundColor:ink,foregroundColor:Colors.white,onPressed:busy?null:()=>edit(),
+        : IndexedStack(index:page,children:[
+          overview(),
+          RecordsPane(data!,key:ValueKey(recordScope),initialType:recordType,initialCategory:recordCategory,initialPeriod:recordPeriod,
+            onEdit:edit,onDelete:delete),
+          CalendarPane(data!,selected:selectedDay,onChange:(d)=>setState(()=>selectedDay=d),onEdit:edit,onDelete:delete,
+            add:()=>edit(null,selectedDay)),
+          BudgetPane(data!,onSave:(b)=>action(()async{await widget.db.saveBudget(b);await _load();notice('预算已保存');}),
+            onDelete:(b)async{if(await confirm('删除预算？','仅移除预算，不影响账单。'))await action(()async{
+              await widget.db.removeBudget(b.month,b.category);await _load();notice('预算已删除');});}),
+          settings(),
+        ]),
+      floatingActionButton:page<=2&&data!=null?FloatingActionButton.extended(
+        backgroundColor:ink,foregroundColor:Colors.white,onPressed:busy?null:()=>edit(null,page==2?selectedDay:null),
         icon:const Icon(Icons.add),label:const Text('记一笔')):null,
       bottomNavigationBar:NavigationBar(backgroundColor:Colors.white,selectedIndex:page,
         indicatorColor:const Color(0xFFD5E9E3),onDestinationSelected:(v)=>setState(()=>page=v),
         destinations:const [
           NavigationDestination(icon:Icon(Icons.insights_outlined),selectedIcon:Icon(Icons.insights),label:'概览'),
           NavigationDestination(icon:Icon(Icons.receipt_long_outlined),selectedIcon:Icon(Icons.receipt_long),label:'明细'),
+          NavigationDestination(icon:Icon(Icons.calendar_month_outlined),selectedIcon:Icon(Icons.calendar_month),label:'日历'),
+          NavigationDestination(icon:Icon(Icons.savings_outlined),selectedIcon:Icon(Icons.savings),label:'预算'),
           NavigationDestination(icon:Icon(Icons.storage_outlined),selectedIcon:Icon(Icons.storage),label:'备份'),
         ]),
     );
@@ -188,33 +207,20 @@ class _HomeState extends State<Home> {
       if(other&&type=='expense') Padding(padding:const EdgeInsets.fromLTRB(2,14,2,0),child:Text(
         period.kind=='年'?'历史汇总来自原账本，仅计入年度统计；不含逐笔日期。':'原账本年度汇总不能拆分到月份或周；此处只统计已录入的明细。',
         style:const TextStyle(fontSize:12,color:muted))),
-      Padding(padding:const EdgeInsets.fromLTRB(2,24,2,10),child:Row(children:[
+      const SizedBox(height:12),
+      SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('趋势')),ButtonSegment(value:true,label:Text('占比'))],
+        selected:{showDistribution},showSelectedIcon:false,onSelectionChanged:(v)=>setState(()=>showDistribution=v.first)),
+      if(showDistribution&&total>0)DistributionRing(rows,total),
+      if(showDistribution&&total==0)const Empty(icon:Icons.donut_large,text:'本周期没有可展示的分类数据'),
+      if(!showDistribution)TrendBars(trendFor(s,period,type)),
+      Padding(padding:const EdgeInsets.fromLTRB(2,20,2,10),child:Row(children:[
         const Expanded(child:Text('分类统计',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:ink))),
         Text('按金额排序',style:TextStyle(color:Colors.grey.shade600,fontSize:12)),
       ])),
       if(rows.isEmpty) const Empty(icon:Icons.bar_chart_rounded,text:'本周期还没有记录。可在备份页导入 Excel 或直接记一笔。'),
-      for(final row in rows) CategoryRow(name:row.key,cents:row.value,percent:row.value/total*100,max:rows.first.value),
-    ]);
-  }
-
-  Widget records(){
-    final s=data!;
-    final entries=s.entries;
-    return ListView(padding:const EdgeInsets.fromLTRB(18,10,18,100),children:[
-      if(s.history.isNotEmpty) Card(elevation:0,color:const Color(0xFFE3EFE9),child:Padding(padding:const EdgeInsets.all(15),
-        child:Text('已导入 ${s.history.length} 条年度分类汇总，不是逐笔消费记录。新增明细会显示在下方。',style:const TextStyle(color:ink,height:1.5)))),
-      const SizedBox(height:14),
-      Text('全部明细 · ${entries.length} 笔',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:ink)),
-      const SizedBox(height:8),
-      if(entries.isEmpty) const Empty(icon:Icons.receipt_long_outlined,text:'还没有逐笔账单，点击「记一笔」开始'),
-      for(final e in entries) Card(elevation:0,color:Colors.white,child:ListTile(
-        leading:CircleAvatar(backgroundColor:const Color(0xFFE2EEE9),child:Icon(iconFor(e.category),color:accent)),
-        title:Text(e.category),subtitle:Text('${e.date}${e.note.isEmpty?'':' · ${e.note}'}'),
-        trailing:Row(mainAxisSize:MainAxisSize.min,children:[
-          Text('${e.type=='expense'?'-':'+'}¥${money(e.cents)}',style:TextStyle(fontWeight:FontWeight.w600,color:e.type=='expense'?ink:accent)),
-          PopupMenuButton<String>(onSelected:(v){if(v=='edit'){edit(e);}else{delete(e);}},itemBuilder:(c)=>const [
-            PopupMenuItem(value:'edit',child:Text('编辑')),PopupMenuItem(value:'delete',child:Text('删除'))]),
-        ]),onTap:()=>edit(e))),
+      for(final row in rows) InkWell(onTap:()=>setState((){
+        recordCategory=row.key;recordType=type;recordPeriod=period;recordScope++;page=1;
+      }),borderRadius:BorderRadius.circular(16),child:CategoryRow(name:row.key,cents:row.value,percent:row.value/total*100,max:rows.first.value)),
     ]);
   }
 
@@ -288,7 +294,9 @@ class CategoryRow extends StatelessWidget{
 
 class Editor extends StatefulWidget{
   final Map<String,List<String>> cats;final LedgerEntry? initial;
-  const Editor(this.cats,{super.key,this.initial});
+  final DateTime? initialDate;
+  final List<LedgerEntry> entries;
+  const Editor(this.cats,{super.key,this.initial,this.initialDate,this.entries=const []});
   @override State<Editor> createState()=>_EditorState();
 }
 class _EditorState extends State<Editor>{
@@ -296,7 +304,7 @@ class _EditorState extends State<Editor>{
   String? error;final random=Random.secure();
   @override void initState(){super.initState();final e=widget.initial;type=e?.type??'expense';
     category=e?.category??((widget.cats[type]?.isNotEmpty??false)?widget.cats[type]!.first:'其他');
-    date=e==null?DateTime.now():DateTime.parse(e.date);
+    date=e==null?(widget.initialDate??DateTime.now()):DateTime.parse(e.date);
     amount=TextEditingController(text:e==null?'':money(e.cents));note=TextEditingController(text:e?.note??'');}
   @override void dispose(){amount.dispose();note.dispose();super.dispose();}
   Future<void> custom() async {
@@ -314,6 +322,7 @@ class _EditorState extends State<Editor>{
   }
   @override Widget build(BuildContext context){
     final cats=<String>{...?widget.cats[type],category};
+    final notes=recentNotes(widget.entries,type,category);
     return Padding(padding:EdgeInsets.only(bottom:MediaQuery.of(context).viewInsets.bottom),
       child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(22,18,22,24),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(widget.initial==null?'记一笔':'编辑账单',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:23,color:ink)),
@@ -323,14 +332,24 @@ class _EditorState extends State<Editor>{
         const SizedBox(height:14),
         TextField(controller:amount,autofocus:true,keyboardType:const TextInputType.numberWithOptions(decimal:true),style:const TextStyle(fontSize:26,fontWeight:FontWeight.w600),decoration:InputDecoration(labelText:'金额',prefixText:'¥ ',errorText:error)),
         const SizedBox(height:14),
-        Row(children:[Expanded(child:DropdownButtonFormField<String>(value:category,isExpanded:true,
-          decoration:const InputDecoration(labelText:'分类'),items:cats.map((c)=>DropdownMenuItem(value:c,child:Text(c))).toList(),
-          onChanged:(v){if(v!=null)setState(()=>category=v);})),
-          IconButton(onPressed:custom,tooltip:'自定义分类',icon:const Icon(Icons.add_circle_outline))]),
+        Row(children:[
+          Expanded(child:Text('分类 · $category',style:const TextStyle(fontWeight:FontWeight.w700,color:ink))),
+          TextButton.icon(onPressed:custom,icon:const Icon(Icons.add_circle_outline),label:const Text('自定义')),
+        ]),
+        ConstrainedBox(constraints:const BoxConstraints(maxHeight:230),child:SingleChildScrollView(
+          child:Wrap(spacing:7,runSpacing:4,children:[
+            for(final c in cats)ChoiceChip(label:Text(c),avatar:Icon(iconFor(c),size:17,color:ink),selected:c==category,
+              showCheckmark:false,onSelected:(_)=>setState(()=>category=c)),
+          ]),
+        )),
         const SizedBox(height:10),
         ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_month_outlined),title:Text(dateKey(date)),trailing:const Icon(Icons.chevron_right),
           onTap:()async{final d=await showDatePicker(context:context,initialDate:date,firstDate:DateTime(1900),lastDate:DateTime(2200));if(d!=null&&mounted)setState(()=>date=d);}),
         TextField(controller:note,maxLength:200,decoration:const InputDecoration(labelText:'备注（选填）')),
+        if(notes.isNotEmpty)Wrap(spacing:6,children:[
+          for(final n in notes)ActionChip(label:Text(n,maxLines:1,overflow:TextOverflow.ellipsis),
+            onPressed:()=>setState(()=>note.text=n)),
+        ]),
         const SizedBox(height:12),FilledButton(onPressed:save,style:FilledButton.styleFrom(padding:const EdgeInsets.all(15),backgroundColor:ink),child:const Text('保存到账本')),
       ])));
   }

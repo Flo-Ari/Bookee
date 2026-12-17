@@ -7,9 +7,13 @@ const expenseCategories=['旅行','餐饮','娱乐','交通','购物','健身','
 const incomeCategories=['工资','奖金','兼职','退款','其他'];
 
 class LedgerDatabase implements LedgerStore {
+  final String? databasePath;
+  LedgerDatabase({this.databasePath});
   late final Database db;
+  static Future<void> createBudgets(DatabaseExecutor d)=>d.execute('CREATE TABLE budgets(month TEXT NOT NULL,category TEXT NOT NULL,cents INTEGER NOT NULL CHECK(cents>0),PRIMARY KEY(month,category))');
   Future<void> open() async {
-    db=await openDatabase(p.join(await getDatabasesPath(),'pocket_ledger.db'),version:1,onCreate:(d,_) async {
+    db=await openDatabase(databasePath??p.join(await getDatabasesPath(),'pocket_ledger.db'),version:2,onUpgrade:(d,old,_)async{if(old<2)await createBudgets(d);},onCreate:(d,_) async {
+      await createBudgets(d);
       await d.execute("CREATE TABLE entries(id TEXT PRIMARY KEY,type TEXT NOT NULL CHECK(type IN ('expense','income')),category TEXT NOT NULL,cents INTEGER NOT NULL CHECK(cents>0),date TEXT NOT NULL,note TEXT NOT NULL)");
       await d.execute('CREATE INDEX entries_date ON entries(date DESC)');
       await d.execute('CREATE TABLE history(year INTEGER NOT NULL,category TEXT NOT NULL,cents INTEGER NOT NULL CHECK(cents>0),PRIMARY KEY(year,category))');
@@ -27,15 +31,24 @@ class LedgerDatabase implements LedgerStore {
     for(final c in await txn.query('categories',orderBy:'rowid')){
       cats[c['type']]!.add(c['name'] as String);
     }
-    return LedgerSnapshot(h,e,cats);
+    final budgets=(await txn.query('budgets',orderBy:'month DESC,category')).map(LedgerBudget.fromMap).toList();
+    return LedgerSnapshot(h,e,cats,budgets:budgets);
   });
   Future<void> save(LedgerEntry e)=>db.transaction((txn) async{
     await txn.insert('categories',{'type':e.type,'name':e.category},conflictAlgorithm:ConflictAlgorithm.ignore);
     await txn.insert('entries',e.toMap(),conflictAlgorithm:ConflictAlgorithm.replace);
   });
   Future<void> remove(String id) async{await db.delete('entries',where:'id=?',whereArgs:[id]);}
+  Future<void> saveBudget(LedgerBudget b) async {
+    if(!validMonth(b.month)||b.cents<=0)throw ArgumentError('Invalid budget');
+    await db.insert('budgets',b.toMap(),conflictAlgorithm:ConflictAlgorithm.replace);
+  }
+  Future<void> removeBudget(String month,String category) async {
+    await db.delete('budgets',where:'month=? AND category=?',whereArgs:[month,category]);
+  }
   Future<void> replace(LedgerSnapshot s)=>db.transaction((txn) async{
-    await txn.delete('entries');await txn.delete('history');await txn.delete('categories');
+    await txn.delete('entries');await txn.delete('history');await txn.delete('categories');await txn.delete('budgets');
+    for(final b in s.budgets){await txn.insert('budgets',b.toMap());}
     for(final h in s.history){await txn.insert('history',h.toMap());}
     for(final e in s.entries){await txn.insert('entries',e.toMap());}
     final cats=<String,Set<String>>{'expense':{...?s.categories['expense']},'income':{...?s.categories['income']}};

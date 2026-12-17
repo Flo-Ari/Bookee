@@ -4,5 +4,7 @@ abstract interface class LedgerStore {
   Future<LedgerSnapshot> snapshot();
   Future<void> save(LedgerEntry entry);
   Future<void> remove(String id);
+  Future<void> saveBudget(LedgerBudget budget);
+  Future<void> removeBudget(String month,String category);
   Future<void> replace(LedgerSnapshot snapshot);
 }
