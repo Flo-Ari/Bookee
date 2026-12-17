@@ -59,91 +59,130 @@ jobs:
         with:
           name: android-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
-  publish-alpha3:
-    # Publish only the first successful test build of this development version.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  publish-signed:
+    # Debug APKs are CI artifacts only. Never publish temporary signing keys.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: pocket-ledger-signed-release
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
         with:
-          name: android-debug-apk
-          path: test-release
-      - name: Publish Android test installer
+          fetch-depth: 0
+      - name: Check version and signing configuration
+        id: publication
         env:
           GH_TOKEN: ${{ github.token }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SIGNER_SHA256: ${{ secrets.ANDROID_SIGNER_SHA256 }}
+          BOOKEE_RELEASE_TOKEN: ${{ secrets.BOOKEE_RELEASE_TOKEN }}
         run: |
-          if ! grep -qx 'version: 0.1.0+3' pubspec.yaml; then
-            echo "Not alpha3; skip this one-time test publication."
+          set -euo pipefail
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' pubspec.yaml)
+          test -n "$version"
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if GH_TOKEN="$BOOKEE_RELEASE_TOKEN" gh release view "$tag" --repo Flo-Ari/Bookee-Releases >/dev/null 2>&1; then
+            echo "Release $tag already exists; immutable."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if gh release view v0.1.0-alpha.3 >/dev/null 2>&1; then
-            echo "Alpha3 already exists; never overwrite a published build."
+          if [ -z "$BOOKEE_RELEASE_TOKEN" ]; then
+            echo "::warning::Public APK distribution authorization is not configured. Skipping release; QA artifacts remain available."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          mv test-release/app-debug.apk test-release/pocket-ledger-alpha3-test.apk
-          (cd test-release && sha1sum pocket-ledger-alpha3-test.apk > SHA1SUMS && sha256sum pocket-ledger-alpha3-test.apk > SHA256SUMS)
-          gh release create v0.1.0-alpha.3 test-release/pocket-ledger-alpha3-test.apk test-release/SHA1SUMS test-release/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "Pocket Ledger v0.1.0-alpha.3 (Android test)" --notes "Android debug-signed test installer. Not a production-signed upgrade; do not use it as the only copy of your real ledger. Export an Excel backup before uninstalling. Private repository, manual testing only."
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$SIGNER_SHA256" ]; then
+            echo "::warning::Permanent signing is not configured. A debug-signed APK will NOT be published."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
+        if: steps.publication.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: subosito/flutter-action@v2
+        if: steps.publication.outputs.ready == 'true'
         with:
           channel: stable
           flutter-version: '3.50.3'
           cache: true
-      - name: Set up release signing
-        id: signing
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.publication.outputs.ready == 'true'
+      - name: Configure verified permanent signing
+        if: steps.publication.outputs.ready == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Signing secrets absent. Source tag only: no installable signed release."
-            exit 0
-          fi
+          set -euo pipefail
+          umask 077
           python3 tools/prepare_platforms.py
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ledger.jks"
           export STORE_FILE="$RUNNER_TEMP/ledger.jks"
-          python3 - <<'PY'
+          python3 - <<'PYCODE'
           import os
           from pathlib import Path
           def prop(value): return value.replace('\\','\\\\').replace('\n','\\n').replace('\r','\\r')
           values={'storeFile':os.environ['STORE_FILE'],'storePassword':os.environ['STORE_PASSWORD'],'keyAlias':os.environ['KEY_ALIAS'],'keyPassword':os.environ['KEY_PASSWORD']}
           Path('android/key.properties').write_text('\n'.join(f'{k}={prop(v)}' for k,v in values.items())+'\n')
-          PY
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-      - name: Build and verify signed release
-        if: steps.signing.outputs.ready == 'true'
+          PYCODE
+      - name: Build, verify signer and release manifest
+        if: steps.publication.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BOOKEE_RELEASE_TOKEN }}
+          TAG: ${{ steps.publication.outputs.tag }}
+          SIGNER_SHA256: ${{ secrets.ANDROID_SIGNER_SHA256 }}
         run: |
+          set -euo pipefail
           flutter pub get
           flutter build apk --release
           mkdir -p release
-          cp build/app/outputs/flutter-apk/app-release.apk release/pocket-ledger.apk
+          cp build/app/outputs/flutter-apk/app-release.apk release/bookee.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs release/pocket-ledger.apk
-          python3 tools/release_manifest.py --tag "$GITHUB_REF_NAME" --apk release/pocket-ledger.apk --out release/update.json
-          (cd release && sha1sum pocket-ledger.apk > SHA1SUMS && sha256sum pocket-ledger.apk > SHA256SUMS)
+          "$APKSIGNER" verify --verbose --print-certs release/bookee.apk > "$RUNNER_TEMP/ledger-signature.txt"
+          signer=$(sed -nE 's/^Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)$/\1/p' "$RUNNER_TEMP/ledger-signature.txt" | tr A-F a-f)
+          test -n "$signer"
+          test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' "$RUNNER_TEMP/ledger-signature.txt")" = 1
+          if [ "$signer" != "$SIGNER_SHA256" ]; then
+            echo "::error::APK signer does not match the permanent signing certificate."
+            exit 1
+          fi
+          python3 tools/release_manifest.py --tag "$TAG" --apk release/bookee.apk --out release/update.json --signer-sha256 "$signer"
+          previous=$(gh release list --repo Flo-Ari/Bookee-Releases --exclude-pre-releases --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          if [ -n "$previous" ]; then
+            mkdir -p "$RUNNER_TEMP/previous-release"
+            gh release download "$previous" --repo Flo-Ari/Bookee-Releases --pattern update.json --dir "$RUNNER_TEMP/previous-release"
+            python3 - "$RUNNER_TEMP/previous-release/update.json" release/update.json <<'PYCODE'
+          import json,sys
+          old,new=(json.load(open(f)) for f in sys.argv[1:])
+          if old['signerSha256']!=new['signerSha256']:
+              sys.exit('Refusing signer change from the previous permanent release')
+          if old['versionCode']>=new['versionCode']:
+              sys.exit('Version code must strictly increase from the previous permanent release')
+          PYCODE
+          fi
+          (cd release && sha256sum bookee.apk > SHA256SUMS)
       - name: Publish signed GitHub Release
-        if: steps.signing.outputs.ready == 'true'
+        if: steps.publication.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.BOOKEE_RELEASE_TOKEN }}
+          TAG: ${{ steps.publication.outputs.tag }}
         run: |
-          args=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" release/pocket-ledger.apk release/update.json release/SHA1SUMS release/SHA256SUMS --verify-tag --generate-notes "${args[@]}"
+          set -euo pipefail
+          # No private source, workbook or credentials are included in this repository.
+          gh release create "$TAG" release/bookee.apk release/update.json release/SHA256SUMS --repo Flo-Ari/Bookee-Releases --latest --title "bookee $TAG" --notes "Android 正式签名版。旧测试版签名不同时请先导出账本，再迁移至正式版。后续可应用内更新。"
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ledger.jks" android/key.properties

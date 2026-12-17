@@ -19,3 +19,9 @@
 - Private GitHub release update protocol and Android installer handoff.
 - CI for static analysis, unit tests, worker tests, browser build and Android APK.
 - Source baseline: Flutter/Android build and actual device update still require CI/device verification.
+
+## 0.1.1+4
+- 步齐记账 / bookee；DDD 分层，轻量配色与主题。
+- 分类自定义、图标编辑、数据迁移、四列网格；XLSX v3。
+- 无 Worker 的公开发布源更新；仅 SHA-256 APK 校验、永久 Android 签名。
+- 云备份独立配置，支持 Cloudflare 与系统云文件提供程序。

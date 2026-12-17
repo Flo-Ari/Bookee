@@ -41,4 +41,22 @@ void main() {
     expect(find.text('剩余 ¥87.70'),findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
+  testWidgets('custom category dialog closes cleanly and persists icon', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420,900));
+    final store=LedgerDatabase(seedTransactions:false);
+    await store.open();
+    await tester.pumpWidget(LedgerApp(store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('记一笔'));await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义'));await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of:find.byType(AlertDialog),matching:find.byType(TextField)),'新分类');
+    await tester.tap(find.text('保存').last);await tester.pumpAndSettle();
+    expect(tester.takeException(),isNull);
+    final data=await store.snapshot();
+    expect(data.categories['expense'],contains('新分类'));
+    expect(data.icon('expense','新分类'),'category');
+    await tester.tap(find.text('设置'));await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('category-grid')),findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+  });
 }

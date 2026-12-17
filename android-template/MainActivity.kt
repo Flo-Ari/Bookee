@@ -14,10 +14,57 @@ import java.io.File
 import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
+    private var backup: Pair<ByteArray, MethodChannel.Result>? = null
+    private val backupRequest = 8104
+    @Deprecated("Android document provider callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != backupRequest) return
+        val pending = backup ?: return
+        backup = null
+        if (resultCode != RESULT_OK || data?.data == null) {
+            pending.second.success(false)
+            return
+        }
+        try {
+            contentResolver.openOutputStream(data.data!!, "wt")?.use { it.write(pending.first) }
+                ?: error("无法打开所选文件")
+            pending.second.success(true)
+        } catch (e: Exception) {
+            pending.second.error("BACKUP_FAILED", e.message, null)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pocket_ledger/installer")
             .setMethodCallHandler { call, result ->
+                if (call.method == "saveWorkbook") {
+                    try {
+                        check(backup == null) { "已有备份进行中" }
+                        val bytes = call.argument<ByteArray>("bytes") ?: error("Missing workbook")
+                        val name = call.argument<String>("name") ?: "bookee.xlsx"
+                        backup = Pair(bytes, result)
+                        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                            putExtra(Intent.EXTRA_TITLE, name)
+                        }, backupRequest)
+                    } catch (e: Exception) {
+                        backup = null
+                        result.error("BACKUP_FAILED", e.message, null)
+                    }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "openReleases") {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Flo-Ari/Bookee-Releases/releases/latest")))
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("BROWSER_UNAVAILABLE", "无法打开浏览器，请手动访问 GitHub 发布页", null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "installApk") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -67,12 +114,12 @@ class MainActivity : FlutterActivity() {
 
     @Suppress("DEPRECATION")
     private fun verifyUpdate(file: File) {
-        val candidate = packageManager.getPackageArchiveInfo(file.absolutePath, flags()) ?: error("Invalid APK")
+        val candidate = packageManager.getPackageArchiveInfo(file.absolutePath, flags()) ?: error("无效的 APK 文件")
         val installed = packageManager.getPackageInfo(packageName, flags())
-        require(candidate.packageName == packageName) { "Application ID mismatch" }
-        require(code(candidate) > code(installed)) { "Version code must increase" }
+        require(candidate.packageName == packageName) { "应用 ID 不一致，拒绝安装" }
+        require(code(candidate) > code(installed)) { "新版本号必须高于已安装版本" }
         val expected = signers(installed)
-        require(expected.isNotEmpty() && expected == signers(candidate)) { "Signing certificate mismatch" }
+        require(expected.isNotEmpty() && expected == signers(candidate)) { "APK 签名与当前版本不一致。请先导出 Excel 备份；仅从旧测试版迁移到正式签名版时需卸载并重新安装。" }
         // Android PackageInstaller independently verifies the signed APK before installation.
     }
 }

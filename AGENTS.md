@@ -5,5 +5,5 @@
 - Never commit real ledgers, access tokens, signing keys, or backup files. Browser previews use simulated data.
 - Before tagging: flutter analyze, flutter test, cloud worker tests, browser smoke tests; record any tests not run.
 - Maintain stable Android applicationId and signing key. Increment versionCode for signed releases.
-- Git is SHA-1; generate SHA-1 + SHA-256 for release assets, verify SHA-256 and the Android package signature before installation.
+- Git is SHA-1; generate SHA-256 only for release assets, verify SHA-256 and the Android package signature before installation.
 - Changes to schema require tested migrations and backup/restore coverage. Use Apache-2.0 for original code.

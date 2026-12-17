@@ -41,7 +41,7 @@ async function manifest(env,rel) {
   const m=await r.json();
   if(m.tag!==rel.tag_name||!Number.isSafeInteger(m.versionCode)||m.versionCode<=0||
     typeof m.asset!=='string'||!m.asset.endsWith('.apk')||
-    !/^[a-f0-9]{64}$/.test(m.sha256??'')||! /^[a-f0-9]{40}$/.test(m.sha1??'')||
+    !/^[a-f0-9]{64}$/.test(m.sha256??'')||(m.sha1!=null&&!/^[a-f0-9]{40}$/.test(m.sha1))||
     !Number.isSafeInteger(m.size)||m.size>200*1024*1024||m.size<=0)
       throw new Error('invalid update manifest');
   const apk=rel.assets.find(a=>a.name===m.asset&&a.size===m.size);

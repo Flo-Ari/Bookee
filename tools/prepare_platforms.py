@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as parent:
         if not target.exists():
             shutil.copytree(temp/platform,target)
 manifest=root/'android/app/src/main/AndroidManifest.xml'
-source=manifest.read_text(encoding='utf-8').replace('android:label="pocket_ledger"','android:label="日常账本"')
+source=manifest.read_text(encoding='utf-8').replace('android:label="pocket_ledger"','android:label="步齐记账"').replace('android:label="日常账本"','android:label="步齐记账"')
 permissions=[]
 for name in ['INTERNET','REQUEST_INSTALL_PACKAGES']:
     if f'android.permission.{name}' not in source:
