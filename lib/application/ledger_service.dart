@@ -6,6 +6,11 @@ import '../domain/models.dart';
 class LedgerService {
   final LedgerStore store;
   const LedgerService(this.store);
+  Future<LedgerSnapshot> reorderCategory(String type,String source,String target) async{
+    final order=CategoryRules.reorder(await store.snapshot(),type,source,target);
+    await store.reorderCategories(type,order);
+    return store.snapshot();
+  }
   Future<LedgerSnapshot> editCategory(String type,String? old,String name,String icon) async {
     final next=CategoryRules.edit(await store.snapshot(),type,old,name,icon);
     await store.replace(next);

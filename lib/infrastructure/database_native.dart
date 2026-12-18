@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:bookee/domain/models.dart';
+import 'package:bookee/domain/category_rules.dart';
 import 'package:bookee/domain/ledger_store.dart';
 
 const expenseCategories=['旅行','餐饮','娱乐','交通','购物','健身','医疗','对象','零食','AI','居家','服饰','日用','基金','礼','数码','厨房','生理','社交','服务','学习','宠物','发型','住房','摄影','学业','美容','快递','工作','亲友','税','利息','其他'];
@@ -51,6 +52,15 @@ class LedgerDatabase implements LedgerStore {
   Future<void> removeBudget(String month,String category) async {
     await db.delete('budgets',where:'month=? AND category=?',whereArgs:[month,category]);
   }
+  /// Existing SQLite v3 stores category order as rowid. Rewrite only the
+  /// category rows of this direction in one transaction, never ledger entries.
+  Future<void> reorderCategories(String type,List<String> order)=>db.transaction((txn)async{
+    final rows=await txn.query('categories',where:'type=?',whereArgs:[type],orderBy:'rowid');
+    final byName={for(final row in rows)row['name'] as String:row};
+    CategoryRules.validateOrder(byName.keys,order);
+    await txn.delete('categories',where:'type=?',whereArgs:[type]);
+    for(final name in order){await txn.insert('categories',byName[name]!);}
+  });
   Future<void> replace(LedgerSnapshot s)=>db.transaction((txn) async{
     await txn.delete('entries');await txn.delete('history');await txn.delete('categories');await txn.delete('budgets');
     for(final b in s.budgets){await txn.insert('budgets',b.toMap());}

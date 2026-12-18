@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -63,12 +64,14 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   LedgerSnapshot? data;
   int page=0;
-  DateTime selectedDay=DateTime.now();
+  DateTime dailyMonth=DateTime(DateTime.now().year,DateTime.now().month);
   String recordCategory='',recordType='';
   LedgerPeriod? recordPeriod;
   int recordScope=0;
-  bool showDistribution=false,annualBills=false;
-  int billYear=DateTime.now().year;
+  bool showDistribution=false;
+  String billMode='month';
+  int monthBillYear=DateTime.now().year;
+  int? yearFrom,yearTo;
   LedgerPeriod period=LedgerPeriod('年',DateTime.now());
   String type='expense';
   bool busy=false;
@@ -175,34 +178,90 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar:AppBar(title:Text(kIsWeb?'步齐记账 · 预览':['步齐记账','账单明细','收支日历','预算管理','数据与备份'][page],style:const TextStyle(fontWeight:FontWeight.w700)),
-        actions:[if(page==0) IconButton(tooltip:'回到今天',onPressed:()=>setState((){billYear=DateTime.now().year;period=LedgerPeriod(period.kind,DateTime.now());}),icon:const Icon(Icons.today_outlined))]),
+      appBar:AppBar(title:Text(kIsWeb?'步齐记账 · 预览':['步齐记账','账单明细','预算管理','数据与备份'][page],style:const TextStyle(fontWeight:FontWeight.w700)),
+        actions:[if(page==0) IconButton(tooltip:'回到今天',onPressed:()=>setState((){dailyMonth=DateTime(DateTime.now().year,DateTime.now().month);monthBillYear=DateTime.now().year;yearFrom=null;yearTo=null;period=LedgerPeriod(period.kind,DateTime.now());}),icon:const Icon(Icons.today_outlined))]),
       body:data==null
         ? Center(child:error==null?const CircularProgressIndicator():Text('读取失败：$error'))
         : IndexedStack(index:page,children:[
           overview(),
           RecordsPane(data!,key:ValueKey(recordScope),initialType:recordType,initialCategory:recordCategory,initialPeriod:recordPeriod,
             onEdit:edit,onDelete:delete),
-          CalendarPane(data!,selected:selectedDay,onChange:(d)=>setState(()=>selectedDay=d),onEdit:edit,onDelete:delete,
-            add:()=>edit(null,selectedDay)),
           BudgetPane(data!,onSave:(b)=>action(()async{await widget.db.saveBudget(b);await _load();notice('预算已保存');}),
             onDelete:(b)async{if(await confirm('删除预算？','仅移除预算，不影响账单。'))await action(()async{
               await widget.db.removeBudget(b.month,b.category);await _load();notice('预算已删除');});}),
           settings(),
         ]),
-      floatingActionButton:page<=2&&data!=null?FloatingActionButton.extended(
-        onPressed:busy?null:()=>edit(null,page==2?selectedDay:null),
+      floatingActionButton:page<=1&&data!=null?FloatingActionButton.extended(
+        onPressed:busy?null:()=>edit(),
         icon:const Icon(Icons.add),label:const Text('记一笔')):null,
       bottomNavigationBar:NavigationBar(selectedIndex:page,
         onDestinationSelected:(v)=>setState(()=>page=v),
         destinations:const [
           NavigationDestination(icon:Icon(Icons.insights_outlined),selectedIcon:Icon(Icons.insights),label:'概览'),
           NavigationDestination(icon:Icon(Icons.receipt_long_outlined),selectedIcon:Icon(Icons.receipt_long),label:'明细'),
-          NavigationDestination(icon:Icon(Icons.calendar_month_outlined),selectedIcon:Icon(Icons.calendar_month),label:'日历'),
           NavigationDestination(icon:Icon(Icons.savings_outlined),selectedIcon:Icon(Icons.savings),label:'预算'),
           NavigationDestination(icon:Icon(Icons.storage_outlined),selectedIcon:Icon(Icons.storage),label:'备份'),
         ]),
     );
+  }
+
+  void openBill(LedgerPeriod p)=>setState((){
+    recordCategory='';recordType='';recordPeriod=p;recordScope++;page=1;
+  });
+
+  Widget billContent(LedgerSnapshot s){
+    final now=DateTime.now();
+    final datedYears=s.entries.map((e)=>DateTime.parse(e.date).year).toSet();
+    List<int> choices(int selected)=><int>{now.year,selected,...datedYears}.toList()..sort((a,b)=>b.compareTo(a));
+    if(billMode=='day'){
+      final date=dailyMonth;
+      return Column(key:const ValueKey('daily-bills'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+          IconButton(tooltip:'日账单上一月',onPressed:date.year==1900&&date.month==1?null:()=>setState(()=>dailyMonth=DateTime(date.year,date.month-1)),icon:const Icon(Icons.chevron_left)),
+          Flexible(child:CompactChoice<int>(value:date.year,values:choices(date.year),label:(v)=>'$v年',onChange:(v)=>setState(()=>dailyMonth=DateTime(v,date.month)))),
+          const SizedBox(width:5),
+          Flexible(child:CompactChoice<int>(value:date.month,values:List.generate(12,(i)=>i+1),label:(v)=>'$v月',onChange:(v)=>setState(()=>dailyMonth=DateTime(date.year,v)))),
+          IconButton(tooltip:'日账单下一月',onPressed:date.year==2200&&date.month==12?null:()=>setState(()=>dailyMonth=DateTime(date.year,date.month+1)),icon:const Icon(Icons.chevron_right)),
+        ]),
+        const SizedBox(height:6),
+        DailyBillCalendar(s,month:date,onSelect:openBill),
+      ]);
+    }
+    if(billMode=='month'){
+      final year=monthBillYear;
+      final rows=monthBills(s,year);
+      return Column(key:const ValueKey('monthly-bills'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+          IconButton(tooltip:'月账单上一年',onPressed:year>1900?()=>setState(()=>monthBillYear--):null,icon:const Icon(Icons.chevron_left)),
+          CompactChoice<int>(key:const ValueKey('bill-year'),value:year,values:<int>{...choices(year),...billYears(s)}.toList()..sort((a,b)=>b.compareTo(a)),
+            label:(v)=>'$v年',onChange:(v)=>setState(()=>monthBillYear=v)),
+          IconButton(tooltip:'月账单下一年',onPressed:year<2200?()=>setState(()=>monthBillYear++):null,icon:const Icon(Icons.chevron_right)),
+        ]),
+        const SizedBox(height:6),
+        BillTable(annual:false,rows:rows,onSelect:openBill),
+      ]);
+    }
+    final years=billYears(s);
+    if(years.isEmpty)return Column(key:const ValueKey('annual-bills'),children:[
+      BillBalanceCard(scope:'${now.year}年',flow:const CashFlow(0,0),undated:0),
+      BillTable(annual:true,rows:const [],onSelect:openBill),
+    ]);
+    final from=years.contains(yearFrom)?yearFrom!:years.last;
+    final to=years.contains(yearTo)?yearTo!:years.first;
+    final low=min(from,to),high=max(from,to);
+    final rows=yearBills(s,from:low,to:high);
+    final undated=rows.fold<int>(0,(n,r)=>n+undatedExpenseForYear(s,r.period.anchor.year));
+    return Column(key:const ValueKey('annual-bills'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+        Flexible(child:CompactChoice<int>(value:low,values:years.where((y)=>y<=high).toList(),label:(v)=>'$v年',onChange:(v)=>setState(()=>yearFrom=v))),
+        const Padding(padding:EdgeInsets.symmetric(horizontal:8),child:Text('至')),
+        Flexible(child:CompactChoice<int>(value:high,values:years.where((y)=>y>=low).toList(),label:(v)=>'$v年',onChange:(v)=>setState(()=>yearTo=v))),
+      ]),
+      const SizedBox(height:6),
+      BillBalanceCard(scope:low==high?'${low}年':'期间',flow:sumBillRows(rows),undated:undated),
+      const SizedBox(height:12),
+      BillTable(annual:true,rows:rows,onSelect:openBill),
+    ]);
   }
 
   Widget overview(){
@@ -211,25 +270,14 @@ class _HomeState extends State<Home> {
     final rows=sums.entries.toList()..sort((a,b)=>b.value.compareTo(a.value));
     final total=rows.fold<int>(0,(n,e)=>n+e.value);
     final other=s.history.any((h)=>h.year==period.anchor.year);
-    final billPeriod=LedgerPeriod('年',DateTime(billYear));
-    final yearFlow=cashFlowForPeriod(s,billPeriod);
     return ListView(padding:const EdgeInsets.fromLTRB(16,6,16,100),children:[
-      Row(children:[
-        IconButton(tooltip:'上一年',onPressed:billYear>1900?()=>setState(()=>billYear--):null,icon:const Icon(Icons.chevron_left)),
-        Expanded(child:Text('$billYear 年',key:const ValueKey('bill-year'),style:const TextStyle(fontWeight:FontWeight.w700,fontSize:17),textAlign:TextAlign.center)),
-        IconButton(tooltip:'下一年',onPressed:billYear<2200?()=>setState(()=>billYear++):null,icon:const Icon(Icons.chevron_right)),
-      ]),
-      SegmentedButton<bool>(segments:const [
-        ButtonSegment(value:false,label:Text('月账单')),
-        ButtonSegment(value:true,label:Text('年账单')),
-      ],selected:{annualBills},showSelectedIcon:false,onSelectionChanged:(v)=>setState(()=>annualBills=v.first)),
-      const SizedBox(height:12),
-      BillBalanceCard(year:billYear,flow:yearFlow,undated:undatedExpenseForYear(s,billYear)),
-      const SizedBox(height:16),
-      BillTable(annual:annualBills,rows:annualBills?yearBills(s,billYear):monthBills(s,billYear),
-        onSelect:(p)=>setState((){recordCategory='';recordType='';recordPeriod=p;recordScope++;page=1;})),
-      if(!annualBills&&undatedExpenseForYear(s,billYear)>0)
-        const Padding(padding:EdgeInsets.fromLTRB(4,8,4,0),child:Text('月账单仅统计有日期的明细，历史年度汇总不分摊至月份。',style:TextStyle(fontSize:12))),
+      SegmentedButton<String>(segments:const [
+        ButtonSegment(value:'day',label:Text('日账单')),
+        ButtonSegment(value:'month',label:Text('月账单')),
+        ButtonSegment(value:'year',label:Text('年账单')),
+      ],selected:{billMode},showSelectedIcon:false,onSelectionChanged:(v)=>setState(()=>billMode=v.first)),
+      const SizedBox(height:10),
+      billContent(s),
       const SizedBox(height:20),
       Row(children:[
         Expanded(child:SegmentedButton<String>(segments:const [
@@ -238,7 +286,7 @@ class _HomeState extends State<Home> {
           selected:{type},onSelectionChanged:(v)=>setState(()=>type=v.first),showSelectedIcon:false)),
         const SizedBox(width:12),
         CompactChoice<String>(value:period.kind,values:const ['周','月','年'],label:(v)=>v,
-          onChange:(v)=>setState(()=>period=LedgerPeriod(v,period.anchor))),
+          onChange:(v)=>setState(()=>period=LedgerPeriod(v,v=='周'?DateTime.now():period.anchor))),
       ]),
       Row(children:[
         IconButton(tooltip:'上一周期',onPressed:()=>setState(()=>period=period.shift(-1)),icon:const Icon(Icons.chevron_left)),

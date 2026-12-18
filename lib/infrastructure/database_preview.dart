@@ -1,5 +1,6 @@
 // Browser QA: deliberately in-memory. Reload resets demo data.
 import 'package:bookee/domain/models.dart';
+import 'package:bookee/domain/category_rules.dart';
 import 'package:bookee/domain/ledger_store.dart';
 
 class LedgerDatabase implements LedgerStore {
@@ -47,6 +48,10 @@ class LedgerDatabase implements LedgerStore {
   }
   Future<void> removeBudget(String month,String category) async {
     _budgets.removeWhere((b)=>b.month==month&&b.category==category);
+  }
+  Future<void> reorderCategories(String type,List<String> order)async{
+    CategoryRules.validateOrder(_cats[type]??[],order);
+    _cats[type]=List.of(order);
   }
   Future<void> replace(LedgerSnapshot s) async {
     _history=List.of(s.history);_entries..clear()..addEntries(s.entries.map((e)=>MapEntry(e.id,e)));

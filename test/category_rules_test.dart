@@ -26,6 +26,14 @@ void main(){
     expect(restored.icon('expense','零食'),'snack');
     expect(restored.entries.single.date,'2026-12-17');
   });
+  test('reorder is a complete permutation and leaves the original snapshot untouched',(){
+    final order=CategoryRules.reorder(s,'expense','餐饮','零食');
+    expect(order,['零食','餐饮']);
+    expect(s.categories['expense'],['餐饮','零食']);
+    expect(()=>CategoryRules.validateOrder(s.categories['expense']!,order),returnsNormally);
+    expect(()=>CategoryRules.validateOrder(s.categories['expense']!,['餐饮','餐饮']),throwsStateError);
+    expect(()=>CategoryRules.reorder(s,'expense','不存在','零食'),throwsArgumentError);
+  });
   test('reject duplicates and preserve other transaction direction',(){
     expect(()=>CategoryRules.edit(s,'expense',null,'餐饮','food'),throwsArgumentError);
     expect(()=>CategoryRules.remove(s,'income','工资'),throwsStateError);

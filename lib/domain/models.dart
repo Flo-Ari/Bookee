@@ -48,18 +48,29 @@ class LedgerPeriod {
     if (kind == '年') return DateTime(anchor.year);
     if (kind == '月') return DateTime(anchor.year,anchor.month);
     final day = DateTime(anchor.year,anchor.month,anchor.day);
+    if (kind == '日') return day;
     return DateTime(day.year,day.month,day.day-(day.weekday-1));
   }
   DateTime get end {
     if (kind == '年') return DateTime(anchor.year+1);
     if (kind == '月') return DateTime(anchor.year,anchor.month+1);
-    return DateTime(start.year,start.month,start.day+7);
+    return DateTime(start.year,start.month,start.day+(kind=='日'?1:7));
   }
   bool contains(String iso) => iso.compareTo(dateKey(start))>=0 && iso.compareTo(dateKey(end))<0;
   LedgerPeriod shift(int n) => LedgerPeriod(kind,kind=='年' ? DateTime(anchor.year+n,1,1) :
-    kind=='月' ? DateTime(anchor.year,anchor.month+n,1) : DateTime(anchor.year,anchor.month,anchor.day+7*n));
-  String get label => kind=='年' ? '${anchor.year} 年' : kind=='月' ? '${anchor.year} 年 ${anchor.month} 月' :
-    '${start.month}月${start.day}日 – ${end.subtract(const Duration(days:1)).month}月${end.subtract(const Duration(days:1)).day}日';
+    kind=='月' ? DateTime(anchor.year,anchor.month+n,1) : DateTime(anchor.year,anchor.month,anchor.day+(kind=='日'?1:7)*n));
+  String get label=>labelAt(DateTime.now());
+  String labelAt(DateTime today){
+    if(kind=='年')return '${anchor.year} 年';
+    if(kind=='月')return '${anchor.year} 年 ${anchor.month} 月';
+    if(kind=='日')return '${anchor.year} 年 ${anchor.month} 月 ${anchor.day} 日';
+    final thisWeek=LedgerPeriod('周',today).start;
+    final lastWeek=DateTime(thisWeek.year,thisWeek.month,thisWeek.day-7);
+    if(start==thisWeek)return '本周';
+    if(start==lastWeek)return '上周';
+    final last=DateTime(end.year,end.month,end.day-1);
+    return '${start.month}月${start.day}日 – ${last.month}月${last.day}日';
+  }
 }
 
 Map<String,int> totalsFor(LedgerSnapshot snap, LedgerPeriod period, String type) {
@@ -175,14 +186,27 @@ class BillRow {
   String get label=>period.kind=='年'?'${period.anchor.year}年':'${period.anchor.month}月';
 }
 
-List<BillRow> monthBills(LedgerSnapshot s,int year) => [
-  for(var month=12;month>=1;month--)
-    BillRow(LedgerPeriod('月',DateTime(year,month)),cashFlowForPeriod(s,LedgerPeriod('月',DateTime(year,month)))),
+bool hasCashFlow(CashFlow flow)=>flow.income!=0||flow.expense!=0;
+
+List<BillRow> monthBills(LedgerSnapshot s,int year) {
+  final rows=<BillRow>[];
+  for(var month=12;month>=1;month--){
+    final period=LedgerPeriod('月',DateTime(year,month));
+    final flow=cashFlowForPeriod(s,period);
+    if(hasCashFlow(flow))rows.add(BillRow(period,flow));
+  }
+  return rows;
+}
+
+List<int> billYears(LedgerSnapshot s) => <int>{...s.history.map((h)=>h.year),
+  ...s.entries.map((e)=>DateTime.parse(e.date).year)}.toList()..sort((a,b)=>b.compareTo(a));
+
+/// No synthetic year rows; optionally limit the annual table to an inclusive range.
+List<BillRow> yearBills(LedgerSnapshot s,{int? from,int? to}) => [
+  for(final year in billYears(s))
+    if((from==null||year>=from)&&(to==null||year<=to))
+      BillRow(LedgerPeriod('年',DateTime(year)),cashFlowForPeriod(s,LedgerPeriod('年',DateTime(year)))),
 ];
 
-List<BillRow> yearBills(LedgerSnapshot s,int selectedYear){
-  final years=<int>{selectedYear,...s.history.map((h)=>h.year),
-    ...s.entries.map((e)=>DateTime.parse(e.date).year)}.toList()..sort((a,b)=>b.compareTo(a));
-  return [for(final year in years)
-    BillRow(LedgerPeriod('年',DateTime(year)),cashFlowForPeriod(s,LedgerPeriod('年',DateTime(year))))];
-}
+CashFlow sumBillRows(Iterable<BillRow> rows) => rows.fold(const CashFlow(0,0),
+  (total,row)=>CashFlow(total.income+row.flow.income,total.expense+row.flow.expense));

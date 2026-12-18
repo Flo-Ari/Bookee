@@ -2,7 +2,7 @@
 Android-first Flutter / SQLite offline ledger, Apache-2.0. Single public repository: Flo-Ari/bookee (source and APK releases). No real ledger data in Git, tags, APK, or preview.
 
 ## 功能
-- 年结余、月/年账单逐行收支、周/月/年趋势与分类统计、明细、日历、预算。
+- 概览内独立日/月/年账单（仅年账单显示结余大卡片），周/月/年趋势与分类统计、明细、预算。
 - 先选分类与日期，再通过应用内数字键盘录入金额（加减、退格、清空）和备注。
 - 分类四列方格；自定义、编辑图标/名称，删除前迁移有关明细、历史汇总与预算。
 - 浅色、深色、跟随系统；SQLite 本地保存设置。

@@ -25,8 +25,8 @@ class EntryTile extends StatelessWidget {
     title:Text(entry.category),subtitle:Text(entry.note.isEmpty?entry.date:entry.note,maxLines:2,overflow:TextOverflow.ellipsis),
     trailing:Row(mainAxisSize:MainAxisSize.min,children:[
       Text('${entry.type=='expense'?'-':'+'}¥${money(entry.cents)}',style:TextStyle(fontWeight:FontWeight.w600,color:entry.type=='expense'?Theme.of(context).colorScheme.onSurface:Theme.of(context).colorScheme.primary)),
-      PopupMenuButton<String>(position:PopupMenuPosition.under,offset:const Offset(0,6),constraints:const BoxConstraints(minWidth:112,maxWidth:144),onSelected:(v){if(v=='edit'){onEdit();}else{onDelete();}},itemBuilder:(c)=>const [
-        PopupMenuItem(value:'edit',child:Center(child:Text('编辑'))),PopupMenuItem(value:'delete',child:Center(child:Text('删除')))]),
+      PopupMenuButton<String>(position:PopupMenuPosition.under,offset:const Offset(0,6),menuPadding:const EdgeInsets.symmetric(vertical:4),constraints:const BoxConstraints.tightFor(width:76),onSelected:(v){if(v=='edit'){onEdit();}else{onDelete();}},itemBuilder:(c)=>const [
+        PopupMenuItem(value:'edit',height:44,child:Center(child:Text('编辑'))),PopupMenuItem(value:'delete',height:44,child:Center(child:Text('删除')))]),
     ]),onTap:onEdit));
 }
 
@@ -76,8 +76,8 @@ class _RecordsPaneState extends State<RecordsPane>{
           icon:(v)=>v.isEmpty?Icons.category_outlined:iconFor(v,s.icon(type.isEmpty?'expense':type,v)),
           onChange:(v)=>setState(()=>category=v))),
         const SizedBox(width:10),
-        Expanded(child:CompactChoice<String>(value:period?.kind??'',values:const ['','周','月','年'],
-          label:(v)=>v.isEmpty?'全部日期':'按$v',onChange:(v)=>setState(()=>period=v.isEmpty?null:LedgerPeriod(v,period?.anchor??DateTime.now())))),
+        Expanded(child:CompactChoice<String>(value:period?.kind??'',values:const ['','日','周','月','年'],
+          label:(v)=>v.isEmpty?'全部日期':'按$v',onChange:(v)=>setState(()=>period=v.isEmpty?null:LedgerPeriod(v,v=='周'?DateTime.now():(period?.anchor??DateTime.now()))))),
       ]),
       if(period!=null)Row(children:[
         IconButton(tooltip:'明细上一周期',onPressed:()=>setState(()=>period=period!.shift(-1)),icon:const Icon(Icons.chevron_left)),
@@ -99,56 +99,6 @@ class _RecordsPaneState extends State<RecordsPane>{
         ])),
         for(final e in group.value)EntryTile(e,icon:s.icon(e.type,e.category),onEdit:()=>widget.onEdit(e),onDelete:()=>widget.onDelete(e)),
       ]
-    ]);
-  }
-}
-
-class CalendarPane extends StatelessWidget{
-  final LedgerSnapshot data;
-  final DateTime selected;
-  final ValueChanged<DateTime> onChange;
-  final ValueChanged<LedgerEntry> onEdit,onDelete;
-  final VoidCallback add;
-  const CalendarPane(this.data,{super.key,required this.selected,required this.onChange,required this.onEdit,required this.onDelete,required this.add});
-  @override Widget build(BuildContext context){
-    final month=DateTime(selected.year,selected.month);
-    final days=DateTime(month.year,month.month+1,0).day;
-    final offset=month.weekday-1;
-    final monthly=filterEntries(data.entries,month:monthKey(month));
-    final flow=dailyCashFlow(monthly);
-    final daily=filterEntries(monthly,day:dateKey(selected));
-    return ListView(padding:const EdgeInsets.fromLTRB(12,6,12,100),children:[
-      MonthNavigator(month,(d)=>onChange(DateTime(d.year,d.month,1))),
-      FlowSummary(cashFlow(monthly)),
-      const SizedBox(height:12),
-      Card(elevation:0,color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
-        Row(children:[for(final d in ['一','二','三','四','五','六','日'])Expanded(child:Center(child:Text(d,style:const TextStyle(fontSize:12))))]),
-        const SizedBox(height:6),
-        GridView.count(crossAxisCount:7,childAspectRatio:.76,crossAxisSpacing:2,mainAxisSpacing:3,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),children:[
-          for(var i=0;i<offset;i++)const SizedBox(),
-          for(var day=1;day<=days;day++) Builder(builder:(context){
-            final date=DateTime(month.year,month.month,day);
-            final k=dateKey(date);
-            final f=flow[k];
-            final active=k==dateKey(selected);
-            return Semantics(button:true,label:'${month.month}月$day日',selected:active,child:InkWell(
-              onTap:()=>onChange(date),borderRadius:BorderRadius.circular(10),
-              child:Container(padding:const EdgeInsets.symmetric(horizontal:2,vertical:3),
-                decoration:BoxDecoration(color:active?Theme.of(context).colorScheme.primaryContainer:Theme.of(context).colorScheme.surfaceContainerLow,borderRadius:BorderRadius.circular(10),
-                  border:active?Border.all():null),
-                child:Column(children:[
-                  Text('$day',style:TextStyle(fontWeight:active?FontWeight.w800:FontWeight.w500)),
-                  if(f!=null&&f.expense>0)Expanded(child:FittedBox(fit:BoxFit.scaleDown,child:Text('-${money(f.expense)}',style:const TextStyle(fontSize:11)))),
-                  if(f!=null&&f.income>0)Expanded(child:FittedBox(fit:BoxFit.scaleDown,child:Text('+${money(f.income)}',style:const TextStyle(fontSize:11)))),
-                ]))));
-          }),
-        ]),
-      ]))),
-      const SizedBox(height:14),
-      Row(children:[Expanded(child:Text('${dateKey(selected)} · ${daily.length} 笔',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),
-        TextButton.icon(onPressed:add,icon:const Icon(Icons.add),label:const Text('补记'))]),
-      if(daily.isEmpty)const Empty(icon:Icons.calendar_today_outlined,text:'这一天没有账单'),
-      for(final e in daily)EntryTile(e,icon:data.icon(e.type,e.category),onEdit:()=>onEdit(e),onDelete:()=>onDelete(e)),
     ]);
   }
 }

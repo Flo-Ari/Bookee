@@ -2,6 +2,22 @@ import 'models.dart';
 
 /// Category changes preserve every transaction ID, date, note and cent.
 class CategoryRules {
+  /// Move the source to the target's original position; other items retain order.
+  static List<String> reorder(LedgerSnapshot s,String type,String source,String target){
+    final items=List<String>.of(s.categories[type]??[]);
+    final from=items.indexOf(source),to=items.indexOf(target);
+    if(from<0||to<0)throw ArgumentError('分类不存在');
+    if(from==to)return items;
+    items.removeAt(from);items.insert(to,source);
+    return items;
+  }
+  static void validateOrder(Iterable<String> current,List<String> order){
+    final set=current.toSet();
+    if(order.length!=set.length||order.toSet().length!=order.length||!set.containsAll(order)){
+      throw StateError('分类已变化，请重新排序');
+    }
+  }
+
   static bool used(LedgerSnapshot s,String type,String name) =>
     s.entries.any((e)=>e.type==type&&e.category==name) ||
     (type=='expense'&&(s.history.any((e)=>e.category==name)||s.budgets.any((b)=>b.category==name)));

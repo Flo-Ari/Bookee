@@ -11,12 +11,17 @@ void main() {
     await store.open();
     await tester.pumpWidget(LedgerApp(store));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('annual-balance')), findsOneWidget);
+    expect(find.byKey(const ValueKey('annual-balance')), findsNothing);
     expect(find.text('月账单'), findsOneWidget);
-    expect(find.text('月收入'), findsOneWidget);
+    expect(find.text('暂无账单'), findsOneWidget);
+    expect(find.text('日历'), findsNothing);
+    await tester.tap(find.text('日账单'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('daily-bill-calendar')),findsOneWidget);
+    expect(find.byKey(const ValueKey('annual-balance')),findsNothing);
     await tester.tap(find.text('年账单'));
     await tester.pumpAndSettle();
-    expect(find.text('年支出'), findsWidgets);
+    expect(find.byKey(const ValueKey('annual-balance')),findsOneWidget);
     await tester.scrollUntilVisible(find.text('分类统计'),200,scrollable:find.byType(Scrollable).first);
     await tester.tap(find.text('记一笔'));
     await tester.pumpAndSettle();
@@ -51,9 +56,6 @@ void main() {
     await tester.enterText(find.byType(TextField).first,'不存在的账单');
     await tester.pumpAndSettle();
     expect(find.text('没有符合条件的账单'),findsOneWidget);
-    await tester.tap(find.text('日历').last);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('1 笔'),findsWidgets);
     await tester.tap(find.text('预算').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('尚未设置总预算'));
@@ -63,6 +65,28 @@ void main() {
     await tester.pumpAndSettle();
     expect((await store.snapshot()).budgets.single.cents,10000);
     expect(find.text('剩余 ¥87.70'),findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+  });
+  testWidgets('daily calendar opens only the selected date', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420,900));
+    final store=LedgerDatabase(seedTransactions:false);
+    await store.open();
+    final now=DateTime.now(),day=dateKey(DateTime.now());
+    await store.save(LedgerEntry(id:'daily',type:'expense',category:'餐饮',note:'当天',date:day,cents:543));
+    await store.save(LedgerEntry(id:'other',type:'expense',category:'交通',note:'另一天',
+      date:dateKey(DateTime(now.year,now.month,now.day-1)),cents:987));
+    await tester.pumpWidget(LedgerApp(store));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('annual-balance')),findsNothing);
+    expect(find.text('月收入'),findsOneWidget);
+    await tester.tap(find.text('日账单'));
+    await tester.pumpAndSettle();
+    final cell=find.byKey(ValueKey('daily-bill-$day'));
+    await tester.ensureVisible(cell);
+    await tester.tap(cell);
+    await tester.pumpAndSettle();
+    expect(find.text('-¥5.43'),findsOneWidget);
+    expect(find.text('-¥9.87'),findsNothing);
     await tester.binding.setSurfaceSize(null);
   });
   testWidgets('custom category dialog closes cleanly and persists icon', (tester) async {
@@ -81,6 +105,23 @@ void main() {
     expect(data.icon('expense','新分类'),'category');
     await tester.tap(find.text('设置'));await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('category-grid')),findsOneWidget);
+    final cats=(await store.snapshot()).categories['expense']!;
+    final first=cats.first,second=cats[1];
+    final source=find.byKey(ValueKey('drag-category-$first'));
+    final target=find.byKey(ValueKey('drag-category-$second'));
+    final destination=tester.getCenter(target);
+    final gesture=await tester.startGesture(tester.getCenter(source));
+    await tester.pump(const Duration(milliseconds:650));
+    await gesture.moveTo(destination);
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect((await store.snapshot()).categories['expense']!.first,second);
+    await tester.tap(find.byKey(ValueKey('choose-category-$second')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of:find.byType(AlertDialog),matching:find.text('删除')),findsOneWidget);
+    await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
     await tester.binding.setSurfaceSize(null);
   });
 }

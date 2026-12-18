@@ -21,6 +21,13 @@ const defaultIcons={'旅行':'travel','餐饮':'food','娱乐':'music','交通':
 String defaultIcon(String name)=>defaultIcons[name]??'category';
 IconData iconFor(String name,[String? icon])=>categoryIcons[icon??defaultIcon(name)]??Icons.category_outlined;
 
+class CategoryEditResult {
+  final String? name,icon;
+  const CategoryEditResult(this.name,this.icon);
+  const CategoryEditResult.delete():name=null,icon=null;
+  bool get deleted=>name==null;
+}
+
 class CategoryDialog extends StatefulWidget {
   final String? name;
   final String icon;
@@ -45,13 +52,20 @@ class _CategoryDialogState extends State<CategoryDialog>{
             borderRadius:BorderRadius.circular(12)),child:Icon(e.value,size:25))))
       ])),
     ]))),
-    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('取消')),
+    actions:[SizedBox(width:double.infinity,child:Row(children:[
+      if(widget.name!=null)TextButton.icon(
+        style:TextButton.styleFrom(foregroundColor:Theme.of(context).colorScheme.error,padding:const EdgeInsets.symmetric(horizontal:6)),
+        onPressed:()=>Navigator.pop(context,const CategoryEditResult.delete()),
+        icon:const Icon(Icons.delete_outline,size:18),label:const Text('删除')),
+      const Spacer(),
+      TextButton(onPressed:()=>Navigator.pop(context),child:const Text('取消')),
       FilledButton(onPressed:(){
         final name=controller.text.trim();
         if(name.isEmpty||name.length>30){setState(()=>error='请输入 1–30 个字符');return;}
         if(name!=widget.name&&widget.existing.contains(name)){setState(()=>error='名称已存在');return;}
-        Navigator.pop(context,(name,selected));
-      },child:const Text('保存'))],
+        Navigator.pop(context,CategoryEditResult(name,selected));
+      },child:const Text('保存')),
+    ]))],
   );
 }
 
@@ -68,14 +82,35 @@ class CompactChoice<T> extends StatelessWidget {
       final box=anchor.findRenderObject() as RenderBox;
       final overlay=Overlay.of(anchor).context.findRenderObject() as RenderBox;
       final p=box.localToGlobal(Offset(0,box.size.height+6),ancestor:overlay);
-      final width=min(184.0,overlay.size.width-24);
+      final style=Theme.of(anchor).textTheme.bodyMedium??const TextStyle(fontSize:14);
+      final scaler=MediaQuery.textScalerOf(anchor);
+      double textWidth(T v){
+        final painter=TextPainter(text:TextSpan(text:label(v),style:style),
+          textDirection:Directionality.of(anchor),textScaler:scaler)..layout();
+        final width=painter.width;painter.dispose();return width;
+      }
+      double iconSpace(T v)=>icon?.call(v)==null?0:26;
+      final available=max(48.0,overlay.size.width-24);
+      final needed=values.fold<double>(0,(w,v)=>max(w,textWidth(v)+iconSpace(v)));
+      final width=(needed+24).clamp(min(72.0,available),available).toDouble();
+      double itemHeight(T v){
+        final painter=TextPainter(text:TextSpan(text:label(v),style:style),
+          textDirection:Directionality.of(anchor),textScaler:scaler,maxLines:2,ellipsis:'…')
+          ..layout(maxWidth:max(1.0,width-24-iconSpace(v)));
+        final height=max(44.0,painter.height+12);painter.dispose();return height;
+      }
+      final height=values.fold<double>(8,(h,v)=>h+itemHeight(v));
       final left=(p.dx+(box.size.width-width)/2).clamp(12.0,max(12.0,overlay.size.width-width-12)).toDouble();
-      final picked=await showMenu<T>(context:anchor,position:RelativeRect.fromLTRB(left,p.dy,overlay.size.width-left-width,0),
-        constraints:BoxConstraints.tightFor(width:width),items:[
-          for(final v in values)PopupMenuItem<T>(value:v,child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-            if(icon?.call(v)!=null)...[Icon(icon!(v),size:18),const SizedBox(width:8)],
-            Flexible(child:Text(label(v),textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis)),
-          ]))
+      final picked=await showMenu<T>(context:anchor,
+        position:RelativeRect.fromLTRB(left,p.dy,overlay.size.width-left-width,overlay.size.height-p.dy),
+        menuPadding:const EdgeInsets.symmetric(vertical:4),
+        constraints:BoxConstraints(minWidth:width,maxWidth:width,maxHeight:min(height,max(56.0,overlay.size.height-32))),
+        items:[
+          for(final v in values)PopupMenuItem<T>(value:v,height:itemHeight(v),padding:const EdgeInsets.symmetric(horizontal:12),
+            child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+              if(icon?.call(v)!=null)...[Icon(icon!(v),size:18),const SizedBox(width:8)],
+              Flexible(child:Text(label(v),style:style,textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis)),
+            ]))
         ]);
       if(picked!=null&&anchor.mounted)onChange(picked);
     },child:Row(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,children:[

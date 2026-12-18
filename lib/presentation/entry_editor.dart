@@ -20,6 +20,28 @@ class _EditorState extends State<Editor>{
   bool editing=false,changing=false;
   String? error;
   final random=Random.secure();
+  final gridScroll=ScrollController();
+  final gridViewport=GlobalKey();
+  Timer? dragScroll;
+  int scrollDirection=0;
+  void stopDragScroll(){dragScroll?.cancel();dragScroll=null;scrollDirection=0;}
+  void scrollWhileDragging(DragUpdateDetails details){
+    final render=gridViewport.currentContext?.findRenderObject();
+    if(render is! RenderBox||!gridScroll.hasClients)return;
+    final local=render.globalToLocal(details.globalPosition);
+    final dir=local.dy<36?-1:local.dy>render.size.height-36?1:0;
+    if(dir==scrollDirection)return;
+    stopDragScroll();scrollDirection=dir;
+    if(dir!=0)dragScroll=Timer.periodic(const Duration(milliseconds:50),(_){
+      if(!mounted||!gridScroll.hasClients){stopDragScroll();return;}
+      final p=gridScroll.position;
+      final next=(p.pixels+dir*12).clamp(p.minScrollExtent,p.maxScrollExtent).toDouble();
+      if(next!=p.pixels)gridScroll.jumpTo(next);
+    });
+  }
+  void endDrag(){
+    stopDragScroll();
+  }
   List<String> get categories=>data.categories[type]??[];
 
   @override void initState(){
@@ -33,7 +55,7 @@ class _EditorState extends State<Editor>{
     note=TextEditingController(text:e?.note??'');
   }
 
-  @override void dispose(){note.dispose();super.dispose();}
+  @override void dispose(){stopDragScroll();gridScroll.dispose();note.dispose();super.dispose();}
 
   Future<void> change(Future<void> Function() fn)async{
     if(changing)return;
@@ -45,14 +67,15 @@ class _EditorState extends State<Editor>{
 
   Future<void> custom([String? old])=>change(()async{
     FocusScope.of(context).unfocus();
-    final result=await showDialog<(String,String)>(context:context,builder:(c)=>CategoryDialog(
+    final result=await showDialog<CategoryEditResult>(context:context,builder:(c)=>CategoryDialog(
       name:old,icon:old==null?'category':data.icon(type,old)??defaultIcon(old),existing:categories));
     if(result==null||!mounted)return;
-    final next=await widget.service.editCategory(type,old,result.$1,result.$2);
-    if(mounted)setState((){data=next;if(old==null||category==old)category=result.$1;});
+    if(result.deleted){if(old!=null)await removeCategory(old);return;}
+    final next=await widget.service.editCategory(type,old,result.name!,result.icon!);
+    if(mounted)setState((){data=next;if(old==null||category==old)category=result.name;});
   });
 
-  Future<void> removeCategory(String name)=>change(()async{
+  Future<void> removeCategory(String name)async{
     FocusScope.of(context).unfocus();
     final choices=categories.where((c)=>c!=name).toList();
     if(choices.isEmpty)throw StateError('至少保留一个分类');
@@ -74,6 +97,12 @@ class _EditorState extends State<Editor>{
     }
     final next=await widget.service.removeCategory(type,name,target:target);
     if(mounted)setState((){data=next;if(category==name)category=target;});
+  }
+
+  Future<void> reorderCategory(String from,String to)=>change(()async{
+    if(from==to)return;
+    final next=await widget.service.reorderCategory(type,from,to);
+    if(mounted)setState(()=>data=next);
   });
 
   Future<void> chooseDate() async{
@@ -100,37 +129,48 @@ class _EditorState extends State<Editor>{
 
   Widget categoryGrid(ColorScheme scheme){
     final cats=<String>{...categories,if(category!=null)category!}.toList();
-    return GridView.builder(
-      key:const ValueKey('category-grid'),
+    Widget tile(String c,{bool highlighted=false,bool feedback=false}){
+      final selected=c==category&&!editing;
+      return Material(
+        color:highlighted||selected?scheme.primaryContainer:scheme.surfaceContainerLow,
+        elevation:feedback?4:0,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(
+          color:highlighted||selected?scheme.primary:editing?scheme.outlineVariant:Colors.transparent)),
+        clipBehavior:Clip.antiAlias,
+        child:InkWell(key:feedback?null:ValueKey('choose-category-$c'),onTap:feedback||changing?null:(){
+          if(editing){custom(c);}
+          else{FocusScope.of(context).unfocus();setState((){category=c;error=null;});}
+        },child:Stack(children:[
+          Center(child:Padding(padding:const EdgeInsets.all(5),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+            Icon(iconFor(c,data.icon(type,c)),color:selected?scheme.onPrimaryContainer:scheme.onSurfaceVariant,size:27),
+            const SizedBox(height:6),
+            Text(c,maxLines:1,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
+              style:TextStyle(color:selected?scheme.onPrimaryContainer:scheme.onSurface,fontSize:12,
+                fontWeight:selected?FontWeight.w600:FontWeight.w400)),
+          ]))),
+          if(editing)Positioned(top:5,right:5,child:Icon(Icons.drag_indicator,size:13,color:scheme.outline)),
+        ])));
+    }
+    return KeyedSubtree(key:gridViewport,child:GridView.builder(
+      key:const ValueKey('category-grid'),controller:gridScroll,
       padding:const EdgeInsets.fromLTRB(14,4,14,12),
       gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount:4,childAspectRatio:1,crossAxisSpacing:8,mainAxisSpacing:8),
       itemCount:cats.length,
       itemBuilder:(context,index){
-        final c=cats[index], selected=c==category;
-        return Stack(children:[
-          Positioned.fill(child:Material(
-            color:selected?scheme.primaryContainer:scheme.surfaceContainerLow,
-            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),
-              side:BorderSide(color:selected?scheme.primary:Colors.transparent)),
-            clipBehavior:Clip.antiAlias,
-            child:InkWell(key:ValueKey('choose-category-$c'),onTap:changing?null:(){
-              if(editing){custom(c);}
-              else{
-                FocusScope.of(context).unfocus();
-                setState((){category=c;error=null;});
-              }
-            },child:Padding(padding:const EdgeInsets.all(5),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-              Icon(iconFor(c,data.icon(type,c)),color:selected?scheme.onPrimaryContainer:scheme.onSurfaceVariant,size:27),
-              const SizedBox(height:6),
-              Text(c,maxLines:1,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
-                style:TextStyle(color:selected?scheme.onPrimaryContainer:scheme.onSurface,fontSize:12,fontWeight:selected?FontWeight.w600:FontWeight.w400)),
-            ]))))),
-          if(editing)Positioned(top:1,right:1,child:Semantics(button:true,label:'删除 $c',child:InkWell(
-            onTap:changing?null:()=>removeCategory(c),child:Container(width:24,height:24,
-              decoration:BoxDecoration(color:scheme.error,shape:BoxShape.circle),child:Icon(Icons.remove,color:scheme.onError,size:16))))),
-        ]);
-      });
+        final c=cats[index];
+        if(!editing)return tile(c);
+        return LayoutBuilder(key:ValueKey('drag-category-$c'),builder:(context,box)=>
+          DragTarget<String>(onWillAcceptWithDetails:(d)=>!changing&&d.data!=c,
+            onAcceptWithDetails:(d)=>reorderCategory(d.data,c),
+            builder:(context,candidates,rejected)=>LongPressDraggable<String>(
+              data:c,maxSimultaneousDrags:changing?0:1,
+              onDragUpdate:scrollWhileDragging,onDragEnd:(_)=>endDrag(),
+              feedback:Material(color:Colors.transparent,child:SizedBox(width:box.maxWidth,height:box.maxHeight,child:tile(c,feedback:true))),
+              childWhenDragging:Opacity(opacity:.35,child:tile(c)),
+              child:tile(c,highlighted:candidates.isNotEmpty),
+            )));
+      }));
   }
 
   Widget keypad(double keyHeight,ColorScheme scheme){
@@ -200,7 +240,7 @@ class _EditorState extends State<Editor>{
                 style:const TextStyle(fontSize:12))),
           ])),
           Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
-            Expanded(child:Text(editing?'管理分类':category==null?'选择分类':'已选 · $category',
+            Expanded(child:Text(editing?'长按排序 · 点击编辑':category==null?'选择分类':'已选 · $category',
               maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,color:scheme.onSurfaceVariant))),
             TextButton(onPressed:changing?null:(){FocusScope.of(context).unfocus();setState(()=>editing=!editing);},
               child:Text(editing?'完成':'设置')),

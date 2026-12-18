@@ -40,7 +40,20 @@ void main(){
       await reopened.replace(all);
       expect((await reopened.snapshot()).budgets.length,2);
       expect((await reopened.snapshot()).entries.single.id,'legacy');
+      final before=await reopened.snapshot();
+      final order=before.categories['expense']!.reversed.toList();
+      await reopened.reorderCategories('expense',order);
+      await expectLater(reopened.reorderCategories('expense',['不存在']),throwsStateError);
       await reopened.db.close();
+      final sorted=LedgerDatabase(databasePath:path);
+      await sorted.open();
+      final after=await sorted.snapshot();
+      expect(after.categories['expense'],order);
+      expect(after.entries.map((e)=>e.toMap()),before.entries.map((e)=>e.toMap()));
+      expect(after.history.map((e)=>e.toMap()),before.history.map((e)=>e.toMap()));
+      expect(after.budgets.map((e)=>e.toMap()),before.budgets.map((e)=>e.toMap()));
+      expect(after.categoryIcons,before.categoryIcons);
+      await sorted.db.close();
     }finally{await dir.delete(recursive:true);}
   });
 }

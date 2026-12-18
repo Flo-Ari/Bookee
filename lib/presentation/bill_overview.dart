@@ -1,9 +1,10 @@
 part of 'ledger_app.dart';
 
 class BillBalanceCard extends StatelessWidget {
-  final int year,undated;
+  final String scope;
+  final int undated;
   final CashFlow flow;
-  const BillBalanceCard({super.key,required this.year,required this.flow,required this.undated});
+  const BillBalanceCard({super.key,required this.scope,required this.flow,required this.undated});
 
   @override Widget build(BuildContext context) {
     final scheme=Theme.of(context).colorScheme;
@@ -16,16 +17,16 @@ class BillBalanceCard extends StatelessWidget {
     return Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(
       color:scheme.primaryContainer,borderRadius:BorderRadius.circular(20)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('$year 年结余',style:TextStyle(color:scheme.onPrimaryContainer,fontSize:14)),
+        Text('${scope}结余',style:TextStyle(color:scheme.onPrimaryContainer,fontSize:14)),
         const SizedBox(height:5),
         FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Text('¥${money(flow.balance)}',
           key:const ValueKey('annual-balance'),style:TextStyle(fontSize:32,fontWeight:FontWeight.w800,color:scheme.onPrimaryContainer))),
         const SizedBox(height:16),
         Row(children:[
-          Expanded(child:amount('年收入',flow.income)),
+          Expanded(child:amount('${scope}收入',flow.income)),
           Container(width:1,height:36,color:scheme.onPrimaryContainer.withValues(alpha:.15)),
           const SizedBox(width:16),
-          Expanded(child:amount('年支出',flow.expense)),
+          Expanded(child:amount('${scope}支出',flow.expense)),
         ]),
         if(undated>0)...[
           const SizedBox(height:12),
@@ -48,6 +49,7 @@ class BillTable extends StatelessWidget {
           child:Text(value,style:TextStyle(fontSize:heading?12:14,
             fontWeight:heading?FontWeight.w400:FontWeight.w600,
             color:heading?scheme.onSurfaceVariant:negative?scheme.error:scheme.onSurface)))));
+    if(rows.isEmpty)return const Padding(padding:EdgeInsets.symmetric(vertical:20),child:Center(child:Text('暂无账单')));
     final scope=annual?'年':'月';
     return Material(color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(16),clipBehavior:Clip.antiAlias,
       child:Column(children:[
@@ -67,5 +69,51 @@ class BillTable extends StatelessWidget {
               ]))),
         ],
       ]));
+  }
+}
+
+/// Calendar summary only. A populated day opens the existing records page;
+/// no second copy of the daily entry list is maintained here.
+class DailyBillCalendar extends StatelessWidget {
+  final LedgerSnapshot data;
+  final DateTime month;
+  final ValueChanged<LedgerPeriod> onSelect;
+  const DailyBillCalendar(this.data,{super.key,required this.month,required this.onSelect});
+
+  @override Widget build(BuildContext context){
+    final scheme=Theme.of(context).colorScheme;
+    final first=DateTime(month.year,month.month);
+    final days=DateTime(month.year,month.month+1,0).day,offset=first.weekday-1;
+    final flows=dailyCashFlow(filterEntries(data.entries,month:monthKey(month)));
+    return Material(color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(16),child:Padding(
+      padding:const EdgeInsets.all(7),child:Column(children:[
+        Row(children:[for(final d in ['一','二','三','四','五','六','日'])Expanded(
+          child:Center(child:Text(d,style:TextStyle(fontSize:12,color:scheme.onSurfaceVariant))))]),
+        const SizedBox(height:6),
+        GridView.builder(
+          key:const ValueKey('daily-bill-calendar'),shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+          itemCount:offset+days,padding:EdgeInsets.zero,
+          gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:7,
+            childAspectRatio:.76,crossAxisSpacing:2,mainAxisSpacing:3),
+          itemBuilder:(context,index){
+            if(index<offset)return const SizedBox();
+            final day=index-offset+1,date=DateTime(month.year,month.month,index-offset+1);
+            final key=dateKey(date),flow=flows[key],today=key==dateKey(DateTime.now());
+            Widget amount(String prefix,int cents,Color color)=>Expanded(child:Center(child:FittedBox(
+              fit:BoxFit.scaleDown,child:Text('$prefix${money(cents)}',style:TextStyle(fontSize:10.5,color:color,fontWeight:FontWeight.w600)))));
+            return Semantics(label:key,button:flow!=null,child:InkWell(
+              key:ValueKey('daily-bill-$key'),onTap:flow==null?null:()=>onSelect(LedgerPeriod('日',date)),
+              borderRadius:BorderRadius.circular(8),
+              child:Container(padding:const EdgeInsets.symmetric(horizontal:2,vertical:3),decoration:BoxDecoration(
+                color:flow!=null?scheme.surfaceContainerHighest:Colors.transparent,
+                borderRadius:BorderRadius.circular(8),border:today?Border.all(color:scheme.primary):null),
+                child:Column(children:[
+                  Text('$day',style:TextStyle(fontSize:12,fontWeight:today?FontWeight.w800:FontWeight.w500,
+                    color:today?scheme.primary:scheme.onSurface)),
+                  if(flow!=null&&flow.expense>0)amount('-',flow.expense,scheme.onSurface),
+                  if(flow!=null&&flow.income>0)amount('+',flow.income,scheme.primary),
+                ]))));
+          }),
+      ])));
   }
 }
