@@ -39,4 +39,4 @@ Cloudflare 仅用于私有备份：配置 R2 私有 bucket、独立 BACKUP_TOKEN
 参见 [iOS 安装与续签](docs/IOS.md)。使用 GitHub Release 的 IPA 经 SideStore 本机免费签名，
 或在 SideStore 添加发行软件源。首次安装需要 Mac/电脑；后续通过手机续签。
 
-Android v0.1.12 提供一次性 update.json 兼容副本，使更早安装的版本能够通过应用内更新迁移到新命名；后续发布仅使用 android-update.json。
+Android 发布仅使用 android-update.json；客户端仍支持读取历史版本的 update.json。

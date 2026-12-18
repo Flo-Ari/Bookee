@@ -1,0 +1,25 @@
+name: Remove obsolete Android release alias
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/remove-legacy-alias.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete only obsolete alias from v0.1.12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.12")
+          jq -e 'any(.assets[]; .name == "android-update.json")' <<< "$release" >/dev/null
+          id=$(jq -r '.assets[] | select(.name == "update.json") | .id' <<< "$release")
+          if [ -n "$id" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.12" --jq '.assets[].name' | tee "$RUNNER_TEMP/assets.txt"
+          grep -Fx android-update.json "$RUNNER_TEMP/assets.txt"
+          if grep -Fxq update.json "$RUNNER_TEMP/assets.txt"; then exit 1; fi
