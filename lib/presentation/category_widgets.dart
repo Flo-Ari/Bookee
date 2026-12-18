@@ -79,6 +79,7 @@ class CompactChoice<T> extends StatelessWidget {
   final double maxMenuHeight;
   const CompactChoice({super.key,required this.value,required this.values,required this.label,required this.onChange,this.icon,this.maxMenuHeight=320});
   @override Widget build(BuildContext context)=>Builder(builder:(anchor)=>OutlinedButton(
+    style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:10)),
     onPressed:()async{
       final box=anchor.findRenderObject() as RenderBox;
       final overlay=Overlay.of(anchor).context.findRenderObject() as RenderBox;

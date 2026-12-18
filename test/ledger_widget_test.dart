@@ -58,6 +58,8 @@ void main() {
     await tester.tap(find.text('明细').last);
     await tester.pumpAndSettle();
     expect(find.text('-¥12.30'),findsOneWidget);
+    await tester.tap(find.byTooltip('搜索账单'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first,'不存在的账单');
     await tester.pumpAndSettle();
     expect(find.text('没有符合条件的账单'),findsOneWidget);
@@ -86,9 +88,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('年账单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('annual-card-year')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<int>,'${last.year}年'));
+    await tester.tap(find.byKey(const ValueKey('annual-year-previous')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const ValueKey('annual-balance'))).data,'¥70.00');
     expect(find.byKey(ValueKey('bill-年-${now.year}-01-01')),findsOneWidget);
@@ -116,6 +116,8 @@ void main() {
     await tester.tap(find.text('其他').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('asset-净资产')),findsOneWidget);
+    expect(find.byTooltip('回到本月'),findsNothing);
+    expect(tester.getTopLeft(find.text('添加分类预算')).dy,lessThan(tester.getTopLeft(find.byKey(const ValueKey('asset-净资产'))).dy));
     expect(find.byType(AppBar),findsNothing);
     expect(find.text('收入'),findsNothing);
     expect(find.text('结余'),findsNothing);
@@ -149,7 +151,38 @@ void main() {
     await tester.tap(cell);
     await tester.pumpAndSettle();
     expect(find.text('-¥5.43'),findsOneWidget);
+    expect(find.textContaining('星期'),findsOneWidget);
+    expect(find.byKey(const ValueKey('records-summary')),findsOneWidget);
     expect(find.text('-¥9.87'),findsNothing);
+    await tester.binding.setSurfaceSize(null);
+  });
+  testWidgets('records monthly picker selects date and flat row keeps edit and delete actions',(tester) async {
+    await tester.binding.setSurfaceSize(const Size(420,900));
+    final store=LedgerDatabase(seedTransactions:false);
+    await store.open();
+    final now=DateTime.now(),previous=DateTime(DateTime.now().year,DateTime.now().month-1,15);
+    await store.save(LedgerEntry(id:'current',type:'expense',category:'餐饮',note:'',date:dateKey(now),cents:100));
+    await store.save(LedgerEntry(id:'previous',type:'income',category:'工资',note:'备注',date:dateKey(previous),cents:30000));
+    await tester.pumpWidget(LedgerApp(store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('明细').last);
+    await tester.pumpAndSettle();
+    expect(find.text('-¥1.00'),findsOneWidget);
+    expect(find.text('+¥300.00'),findsNothing);
+    await tester.tap(find.byKey(const ValueKey('records-period-picker')));
+    await tester.pumpAndSettle();
+    if(previous.year<now.year){await tester.tap(find.byTooltip('上一年'));await tester.pumpAndSettle();}
+    await tester.tap(find.descendant(of:find.byType(AlertDialog),matching:find.text('${previous.month}月')));
+    await tester.pumpAndSettle();
+    expect(find.text('+¥300.00'),findsOneWidget);
+    expect(find.text('-¥1.00'),findsNothing);
+    await tester.longPress(find.text('+¥300.00'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除账单'),findsOneWidget);
+    expect(find.text('编辑账单'),findsOneWidget);
+    await tester.tap(find.text('编辑账单'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑账单'),findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
   testWidgets('custom category dialog closes cleanly and persists icon', (tester) async {
@@ -172,11 +205,15 @@ void main() {
     final first=cats.first,second=cats[1];
     final source=find.byKey(ValueKey('drag-category-$first'));
     final target=find.byKey(ValueKey('drag-category-$second'));
-    final destination=tester.getCenter(target);
+    final destination=tester.getCenter(target),originalSource=tester.getCenter(source);
     final gesture=await tester.startGesture(tester.getCenter(source));
     await tester.pump(const Duration(milliseconds:650));
     await gesture.moveTo(destination);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds:200));
+    expect(tester.getCenter(target).dx,closeTo(originalSource.dx,1));
+    // Data order remains unchanged until lifting the finger.
+    expect((await store.snapshot()).categories['expense']!.first,first);
     await gesture.up();
     await tester.pumpAndSettle();
     expect((await store.snapshot()).categories['expense']!.first,second);

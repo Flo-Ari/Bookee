@@ -24,11 +24,42 @@ class _EditorState extends State<Editor>{
   final gridViewport=GlobalKey();
   Timer? dragScroll;
   int scrollDirection=0;
+  String? draggingCategory;
+  List<String>? dragOrder;
+  Offset? dragPosition;
+  double dragTileSize=0;
+  bool get dragActive=>draggingCategory!=null;
+  void beginDrag(String c,List<String> order,double size){
+    setState((){draggingCategory=c;dragOrder=List.of(order);dragTileSize=size;dragPosition=null;});
+  }
+  void previewDrag(Offset position){
+    final source=draggingCategory,order=dragOrder;
+    final view=gridViewport.currentContext?.findRenderObject();
+    if(source==null||order==null||view is! RenderBox||!gridScroll.hasClients)return;
+    final point=view.globalToLocal(position);
+    if(point.dx<0||point.dx>view.size.width||point.dy<0||point.dy>view.size.height)return;
+    final stride=dragTileSize+8;
+    final col=((point.dx-14+4)/stride).floor().clamp(0,3).toInt();
+    final row=max(0,((point.dy+gridScroll.offset-4+4)/stride).floor());
+    final target=(row*4+col).clamp(0,order.length-1).toInt();
+    final from=order.indexOf(source);
+    if(from==target||from<0)return;
+    setState((){
+      order.removeAt(from);
+      order.insert(target,source);
+    });
+  }
+  void updateDrag(DragUpdateDetails details){
+    dragPosition=details.globalPosition;
+    previewDrag(details.globalPosition);
+    scrollWhileDragging(details);
+  }
   void stopDragScroll(){dragScroll?.cancel();dragScroll=null;scrollDirection=0;}
   void scrollWhileDragging(DragUpdateDetails details){
     final render=gridViewport.currentContext?.findRenderObject();
     if(render is! RenderBox||!gridScroll.hasClients)return;
     final local=render.globalToLocal(details.globalPosition);
+    if(local.dx<0||local.dx>render.size.width||local.dy<0||local.dy>render.size.height){stopDragScroll();return;}
     final dir=local.dy<36?-1:local.dy>render.size.height-36?1:0;
     if(dir==scrollDirection)return;
     stopDragScroll();scrollDirection=dir;
@@ -36,11 +67,18 @@ class _EditorState extends State<Editor>{
       if(!mounted||!gridScroll.hasClients){stopDragScroll();return;}
       final p=gridScroll.position;
       final next=(p.pixels+dir*12).clamp(p.minScrollExtent,p.maxScrollExtent).toDouble();
-      if(next!=p.pixels)gridScroll.jumpTo(next);
+      if(next!=p.pixels){gridScroll.jumpTo(next);if(dragPosition!=null)previewDrag(dragPosition!);}
     });
   }
-  void endDrag(){
+  void finishDrag(DraggableDetails details){
     stopDragScroll();
+    if(!mounted)return;
+    final source=draggingCategory,order=dragOrder;
+    final original=categories.toList();
+    final newIndex=source==null||order==null?-1:order.indexOf(source);
+    final target=details.wasAccepted&&newIndex>=0&&newIndex<original.length?original[newIndex]:null;
+    setState((){draggingCategory=null;dragOrder=null;dragPosition=null;});
+    if(source!=null&&target!=null&&source!=target)reorderCategory(source,target);
   }
   List<String> get categories=>data.categories[type]??[];
 
@@ -137,7 +175,7 @@ class _EditorState extends State<Editor>{
         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(
           color:highlighted||selected?scheme.primary:editing?scheme.outlineVariant:Colors.transparent)),
         clipBehavior:Clip.antiAlias,
-        child:InkWell(key:feedback?null:ValueKey('choose-category-$c'),onTap:feedback||changing?null:(){
+        child:InkWell(key:feedback?null:ValueKey('choose-category-$c'),onTap:feedback||changing||dragActive?null:(){
           if(editing){custom(c);}
           else{FocusScope.of(context).unfocus();setState((){category=c;error=null;});}
         },child:Stack(children:[
@@ -151,26 +189,35 @@ class _EditorState extends State<Editor>{
           if(editing)Positioned(top:5,right:5,child:Icon(Icons.drag_indicator,size:13,color:scheme.outline)),
         ])));
     }
-    return KeyedSubtree(key:gridViewport,child:GridView.builder(
+    if(!editing)return KeyedSubtree(key:gridViewport,child:GridView.builder(
       key:const ValueKey('category-grid'),controller:gridScroll,
       padding:const EdgeInsets.fromLTRB(14,4,14,12),
       gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount:4,childAspectRatio:1,crossAxisSpacing:8,mainAxisSpacing:8),
-      itemCount:cats.length,
-      itemBuilder:(context,index){
-        final c=cats[index];
-        if(!editing)return tile(c);
-        return LayoutBuilder(key:ValueKey('drag-category-$c'),builder:(context,box)=>
-          DragTarget<String>(onWillAcceptWithDetails:(d)=>!changing&&d.data!=c,
-            onAcceptWithDetails:(d)=>reorderCategory(d.data,c),
-            builder:(context,candidates,rejected)=>LongPressDraggable<String>(
-              data:c,maxSimultaneousDrags:changing?0:1,
-              onDragUpdate:scrollWhileDragging,onDragEnd:(_)=>endDrag(),
-              feedback:Material(color:Colors.transparent,child:SizedBox(width:box.maxWidth,height:box.maxHeight,child:tile(c,feedback:true))),
-              childWhenDragging:Opacity(opacity:.35,child:tile(c)),
-              child:tile(c,highlighted:candidates.isNotEmpty),
-            )));
-      }));
+      itemCount:cats.length,itemBuilder:(context,index)=>tile(cats[index])));
+    final order=dragOrder??cats;
+    return KeyedSubtree(key:gridViewport,child:LayoutBuilder(builder:(context,box){
+      final size=max(1.0,(box.maxWidth-28-24)/4),stride=size+8;
+      final rows=(order.length+3)~/4;
+      final height=4+rows*stride-8+12;
+      return DragTarget<String>(onWillAcceptWithDetails:(d)=>!changing&&cats.contains(d.data),
+        onAcceptWithDetails:(_){},builder:(context,candidates,rejected)=>SingleChildScrollView(
+          key:const ValueKey('category-grid'),controller:gridScroll,
+          child:SizedBox(width:box.maxWidth,height:max(16.0,height),child:Stack(children:[
+            for(final c in order)AnimatedPositioned(
+              key:ValueKey('drag-category-$c'),
+              duration:const Duration(milliseconds:170),curve:Curves.easeOutCubic,
+              left:14+(order.indexOf(c)%4)*stride,top:4+(order.indexOf(c)~/4)*stride,
+              width:size,height:size,
+              child:LongPressDraggable<String>(data:c,maxSimultaneousDrags:changing||dragActive?0:1,
+                onDragStarted:()=>beginDrag(c,cats,size),onDragUpdate:updateDrag,onDragEnd:finishDrag,
+                feedback:Material(color:Colors.transparent,child:SizedBox(width:size,height:size,child:tile(c,feedback:true))),
+                childWhenDragging:DecoratedBox(decoration:BoxDecoration(borderRadius:BorderRadius.circular(14),
+                  color:scheme.primaryContainer.withValues(alpha:.35),border:Border.all(color:scheme.primary.withValues(alpha:.45)))),
+                child:tile(c),
+              )),
+          ]))));
+    }));
   }
 
   Widget keypad(double keyHeight,ColorScheme scheme){
@@ -224,27 +271,27 @@ class _EditorState extends State<Editor>{
   @override Widget build(BuildContext context){
     final scheme=Theme.of(context).colorScheme;
     final keyboardOpen=MediaQuery.of(context).viewInsets.bottom>0;
-    return PopScope(canPop:!changing,child:Scaffold(
+    return PopScope(canPop:!changing&&!dragActive,child:Scaffold(
       appBar:AppBar(title:Text(widget.initial==null?'记一笔':'编辑账单'),
-        leading:IconButton(tooltip:'取消',onPressed:changing?null:()=>Navigator.pop(context),icon:const Icon(Icons.close))),
+        leading:IconButton(tooltip:'取消',onPressed:changing||dragActive?null:()=>Navigator.pop(context),icon:const Icon(Icons.close))),
       body:SafeArea(child:LayoutBuilder(builder:(context,constraints){
         final keyHeight=(constraints.maxHeight*.075).clamp(34.0,54.0).toDouble();
         return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Padding(padding:const EdgeInsets.fromLTRB(14,2,14,5),child:Row(children:[
             Expanded(child:SegmentedButton<String>(segments:const [ButtonSegment(value:'expense',label:Text('支出')),
               ButtonSegment(value:'income',label:Text('收入'))],selected:{type},showSelectedIcon:false,
-              onSelectionChanged:changing?null:(v){FocusScope.of(context).unfocus();setState((){type=v.first;category=null;error=null;});})),
+              onSelectionChanged:changing||dragActive?null:(v){FocusScope.of(context).unfocus();setState((){type=v.first;category=null;error=null;});})),
             const SizedBox(width:10),
-            OutlinedButton.icon(key:const ValueKey('entry-date'),onPressed:changing?null:chooseDate,
+            OutlinedButton.icon(key:const ValueKey('entry-date'),onPressed:changing||dragActive?null:chooseDate,
               icon:const Icon(Icons.calendar_today_outlined,size:17),label:Text(explicitDate?dateKey(date):'今天',
                 style:const TextStyle(fontSize:12))),
           ])),
           Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
             Expanded(child:Text(editing?'长按排序 · 点击编辑':category==null?'选择分类':'已选 · $category',
               maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,color:scheme.onSurfaceVariant))),
-            TextButton(onPressed:changing?null:(){FocusScope.of(context).unfocus();setState(()=>editing=!editing);},
+            TextButton(onPressed:changing||dragActive?null:(){FocusScope.of(context).unfocus();setState(()=>editing=!editing);},
               child:Text(editing?'完成':'设置')),
-            TextButton.icon(onPressed:changing?null:()=>custom(),icon:const Icon(Icons.add,size:18),label:const Text('自定义')),
+            TextButton.icon(onPressed:changing||dragActive?null:()=>custom(),icon:const Icon(Icons.add,size:18),label:const Text('自定义')),
           ])),
           Expanded(child:categoryGrid(scheme)),
           if(category!=null&&!editing)amountPanel(scheme,keyHeight,keyboardOpen),

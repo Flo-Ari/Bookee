@@ -10,6 +10,8 @@ class BillBalanceCard extends StatelessWidget {
 
   @override Widget build(BuildContext context) {
     final scheme=Theme.of(context).colorScheme;
+    final ordered=years.toList()..sort();
+    final index=ordered.indexOf(year);
     Widget amount(String label,int value)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text(label,style:TextStyle(color:scheme.onSurface,fontSize:13)),
       const SizedBox(height:4),
@@ -17,11 +19,15 @@ class BillBalanceCard extends StatelessWidget {
         child:Text('¥${money(value)}',style:TextStyle(color:scheme.onSurface,fontWeight:FontWeight.w700,fontSize:18))),
     ]);
     return Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(
-      color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(20),border:Border.all(color:scheme.outlineVariant)),
+      color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(20)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[
           const Expanded(child:Text('年结余',style:TextStyle(fontSize:14,fontWeight:FontWeight.w600))),
-          Flexible(child:CompactChoice<int>(key:const ValueKey('annual-card-year'),value:year,values:years,label:(v)=>'${v}年',onChange:onYearChanged)),
+          IconButton(key:const ValueKey('annual-year-previous'),tooltip:'上一年',visualDensity:VisualDensity.compact,
+            onPressed:index>0?()=>onYearChanged(ordered[index-1]):null,icon:const Icon(Icons.arrow_left,size:26)),
+          Text('${year}年',key:const ValueKey('annual-card-year'),style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600)),
+          IconButton(key:const ValueKey('annual-year-next'),tooltip:'下一年',visualDensity:VisualDensity.compact,
+            onPressed:index>=0&&index<ordered.length-1?()=>onYearChanged(ordered[index+1]):null,icon:const Icon(Icons.arrow_right,size:26)),
         ]),
         const SizedBox(height:5),
         FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Text('¥${money(flow.balance)}',
