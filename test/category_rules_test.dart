@@ -8,6 +8,7 @@ void main(){
     [LedgerEntry(id:'id',type:'expense',category:'餐饮',note:'保留备注',date:'2026-12-17',cents:123)],
     {'expense':['餐饮','零食'],'income':['工资']},
     budgets:[LedgerBudget('2026-12','餐饮',1000),LedgerBudget('2026-12','零食',2000)],
+    annualBudgets:[AnnualBudget(2026,'餐饮',5000),AnnualBudget(2026,'零食',6000)],
     categoryIcons:{'expense':{'零食':'snack'}});
   test('rename, icons and migration keep data and merge budgets',(){
     final renamed=CategoryRules.edit(s,'expense','餐饮','用餐','food');
@@ -21,6 +22,8 @@ void main(){
     expect(migrated.entries.single.cents,123);
     expect(migrated.history.single.cents,3000);
     expect(migrated.budgets.single.cents,3000);
+    expect(migrated.annualBudgets!.single.cents,11000);
+    expect(annualBudgetSpent(migrated,migrated.annualBudgets!.single),3123);
     expect(migrated.icon('expense','零食'),'snack');
     final restored=LedgerWorkbook.decode(LedgerWorkbook.encode(migrated));
     expect(restored.icon('expense','零食'),'snack');

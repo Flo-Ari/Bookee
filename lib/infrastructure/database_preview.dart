@@ -13,6 +13,7 @@ class LedgerDatabase implements LedgerStore {
   LedgerDatabase({this.seedTransactions=true});
   List<HistoricAmount> _history=[];
   final List<LedgerBudget> _budgets=[];
+  final List<AnnualBudget> _annualBudgets=[];
   final Map<String,LedgerEntry> _entries={};
   Map<String,List<String>> _cats={'expense':['餐饮','交通','购物','学习','娱乐','居家','健身','AI','其他'],'income':['工资','奖金','其他']};
   Future<void> open() async{
@@ -38,7 +39,7 @@ class LedgerDatabase implements LedgerStore {
   Future<LedgerSnapshot> snapshot() async {
     final list=_entries.values.toList()..sort((a,b)=>b.date.compareTo(a.date));
     final raw=_preferences[AssetTotals.preferenceKey];
-    return LedgerSnapshot(List.of(_history),list,_cats.map((k,v)=>MapEntry(k,List.of(v))),budgets:List.of(_budgets),categoryIcons:_icons.map((k,v)=>MapEntry(k,Map.of(v))),assetTotals:raw==null?null:AssetTotals.decode(raw));
+    return LedgerSnapshot(List.of(_history),list,_cats.map((k,v)=>MapEntry(k,List.of(v))),budgets:List.of(_budgets),annualBudgets:List.of(_annualBudgets),categoryIcons:_icons.map((k,v)=>MapEntry(k,Map.of(v))),assetTotals:raw==null?null:AssetTotals.decode(raw));
   }
   Future<void> save(LedgerEntry e) async {
     _entries[e.id]=e;final c=_cats.putIfAbsent(e.type,()=>[]);if(!c.contains(e.category))c.add(e.category);
@@ -51,6 +52,13 @@ class LedgerDatabase implements LedgerStore {
   Future<void> removeBudget(String month,String category) async {
     _budgets.removeWhere((b)=>b.month==month&&b.category==category);
   }
+  Future<void> saveAnnualBudget(AnnualBudget b)async{
+    if(!b.valid)throw ArgumentError('Invalid annual budget');
+    await removeAnnualBudget(b.year,b.category);_annualBudgets.add(b);
+  }
+  Future<void> removeAnnualBudget(int year,String category)async{
+    _annualBudgets.removeWhere((b)=>b.year==year&&b.category==category);
+  }
   Future<void> reorderCategories(String type,List<String> order)async{
     CategoryRules.validateOrder(_cats[type]??[],order);
     _cats[type]=List.of(order);
@@ -61,5 +69,8 @@ class LedgerDatabase implements LedgerStore {
     _icons=s.categoryIcons.map((k,v)=>MapEntry(k,Map.of(v)));
     _cats=s.categories.map((k,v)=>MapEntry(k,List.of(v)));
     _budgets..clear()..addAll(s.budgets);
+    if(s.annualBudgets!=null)_annualBudgets..clear()..addAll(s.annualBudgets!);
+    final cats=_cats.putIfAbsent('expense',()=>[]);
+    for(final b in _annualBudgets){if(b.category.isNotEmpty&&!cats.contains(b.category))cats.add(b.category);}
   }
 }

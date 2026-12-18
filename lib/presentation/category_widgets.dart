@@ -126,6 +126,51 @@ class CompactChoice<T> extends StatelessWidget {
     ])));
 }
 
+/// Shared read-only category picker using the same four-column tile layout as entry editing.
+class CategoryGridChoice extends StatelessWidget {
+  final String value;
+  final List<String> values;
+  final String Function(String) label;
+  final IconData Function(String) icon;
+  final ValueChanged<String> onChange;
+  const CategoryGridChoice({super.key,required this.value,required this.values,required this.label,required this.icon,required this.onChange});
+  @override Widget build(BuildContext context)=>OutlinedButton(
+    style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:10)),
+    onPressed:()async{
+      FocusScope.of(context).unfocus();
+      final picked=await showModalBottomSheet<String>(context:context,isScrollControlled:true,showDragHandle:true,
+        builder:(sheet){
+          final scheme=Theme.of(sheet).colorScheme;
+          return SafeArea(child:LayoutBuilder(builder:(context,box){
+            final width=min(box.maxWidth,480.0);
+            final tile=(width-28-24)/4;
+            final rows=(values.length+3)~/4;
+            final height=min(MediaQuery.sizeOf(sheet).height*.59,rows*(tile+8)+12);
+            return Center(heightFactor:1,child:SizedBox(width:width,height:height,child:GridView.builder(
+              key:const ValueKey('category-choice-grid'),padding:const EdgeInsets.fromLTRB(14,4,14,8),
+              gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:4,childAspectRatio:1,crossAxisSpacing:8,mainAxisSpacing:8),
+              itemCount:values.length,itemBuilder:(context,index){
+                final c=values[index],selected=c==value;
+                return Semantics(selected:selected,button:true,child:Material(
+                  color:selected?scheme.primaryContainer:scheme.surfaceContainerLow,
+                  shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:selected?scheme.primary:Colors.transparent)),
+                  clipBehavior:Clip.antiAlias,child:InkWell(key:ValueKey('category-grid-choice-$c'),onTap:()=>Navigator.pop(sheet,c),
+                    child:Center(child:Padding(padding:const EdgeInsets.all(5),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+                      Icon(icon(c),size:27,color:selected?scheme.onPrimaryContainer:scheme.onSurfaceVariant),
+                      const SizedBox(height:6),
+                      Text(label(c),maxLines:1,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
+                        style:TextStyle(fontSize:12,color:selected?scheme.onPrimaryContainer:scheme.onSurface,fontWeight:selected?FontWeight.w600:FontWeight.w400)),
+                    ]))))));
+              })));
+          }));
+        });
+      if(picked!=null&&context.mounted)onChange(picked);
+    },child:Row(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,children:[
+      Icon(icon(value),size:18),const SizedBox(width:6),
+      Flexible(child:Text(label(value),maxLines:1,overflow:TextOverflow.ellipsis)),const Icon(Icons.arrow_drop_down),
+    ]));
+}
+
 class CloudConfigDialog extends StatefulWidget{
   final String url,token;
   const CloudConfigDialog(this.url,this.token,{super.key});

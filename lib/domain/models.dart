@@ -37,10 +37,11 @@ class LedgerSnapshot {
   final List<LedgerEntry> entries;
   final Map<String,List<String>> categories;
   final List<LedgerBudget> budgets;
+  final List<AnnualBudget>? annualBudgets; // null = legacy backup without annual limits
   final Map<String,Map<String,String>> categoryIcons;
   /// Null indicates an old backup with no asset field, not an explicit zero balance.
   final AssetTotals? assetTotals;
-  const LedgerSnapshot(this.history,this.entries,this.categories,{this.budgets=const [],this.categoryIcons=const {},this.assetTotals});
+  const LedgerSnapshot(this.history,this.entries,this.categories,{this.budgets=const [],this.annualBudgets,this.categoryIcons=const {},this.assetTotals});
   String? icon(String type,String name)=>categoryIcons[type]?[name];
 }
 
@@ -97,6 +98,20 @@ class LedgerBudget {
   factory LedgerBudget.fromMap(Map<String,Object?> m) =>
     LedgerBudget(m['month'] as String,m['category'] as String,m['cents'] as int);
   Map<String,Object?> toMap()=>{'month':month,'category':category,'cents':cents};
+}
+
+class AnnualBudget {
+  final int year,cents;
+  final String category;
+  const AnnualBudget(this.year,this.category,this.cents);
+  factory AnnualBudget.fromMap(Map<String,Object?> m)=>AnnualBudget(m['year'] as int,m['category'] as String,m['cents'] as int);
+  Map<String,Object?> toMap()=>{'year':year,'category':category,'cents':cents};
+  bool get valid=>year>=1900&&year<=2200&&cents>0&&cents<=999999999999;
+}
+
+int annualBudgetSpent(LedgerSnapshot s,AnnualBudget b){
+  final totals=totalsFor(s,LedgerPeriod('年',DateTime(b.year)),'expense');
+  return b.category.isEmpty?totals.values.fold(0,(sum,v)=>sum+v):totals[b.category]??0;
 }
 
 String monthKey(DateTime d)=>dateKey(d).substring(0,7);

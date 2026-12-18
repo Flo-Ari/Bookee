@@ -17,6 +17,9 @@ void main() {
     final app=tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.theme!.colorScheme.surface,Colors.white);
     expect(app.darkTheme!.colorScheme.surface,Colors.black);
+    expect(find.byKey(const ValueKey('records-summary')),findsOneWidget);
+    expect(find.text('按月'),findsNothing);
+    await tester.tap(find.text('概览'));await tester.pumpAndSettle();
     expect(find.text('月账单'), findsOneWidget);
     expect(find.text('暂无账单'), findsOneWidget);
     expect(find.text('日历'), findsNothing);
@@ -72,6 +75,16 @@ void main() {
     await tester.pumpAndSettle();
     expect((await store.snapshot()).budgets.single.cents,10000);
     expect(find.text('剩余 ¥87.70'),findsOneWidget);
+    await tester.tap(find.text('年预算'));await tester.pumpAndSettle();
+    await tester.tap(find.text('添加分类预算'));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('budget-category-filter')));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('category-grid-choice-交通')));await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last,'1000');
+    await tester.tap(find.text('保存预算'));await tester.pumpAndSettle();
+    expect((await store.snapshot()).annualBudgets!.single.category,'交通');
+    expect((await store.snapshot()).annualBudgets!.single.cents,100000);
+    await tester.tap(find.text('月预算'));await tester.pumpAndSettle();
+    expect(find.text('剩余 ¥87.70'),findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
   testWidgets('annual card changes year independently and detail menu scrolls within a compact height',(tester) async {
@@ -86,6 +99,7 @@ void main() {
     }
     await tester.pumpWidget(LedgerApp(store));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('概览'));await tester.pumpAndSettle();
     await tester.tap(find.text('年账单'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('annual-year-previous')));
@@ -98,11 +112,12 @@ void main() {
     expect(find.byType(AppBar),findsNothing);
     await tester.tap(find.byKey(const ValueKey('records-category-filter')));
     await tester.pumpAndSettle();
-    final item=find.widgetWithText(PopupMenuItem<String>,'全部分类');
-    final viewport=find.ancestor(of:item,matching:find.byType(Scrollable)).first;
-    expect(tester.getSize(viewport).height,lessThanOrEqualTo(264));
-    await tester.scrollUntilVisible(find.widgetWithText(PopupMenuItem<String>,'分类24'),120,scrollable:viewport);
-    await tester.tap(find.widgetWithText(PopupMenuItem<String>,'分类24'));
+    final grid=find.byKey(const ValueKey('category-choice-grid'));
+    final viewport=find.descendant(of:grid,matching:find.byType(Scrollable));
+    expect(tester.getSize(grid).height,lessThanOrEqualTo(531));
+    final item=find.byKey(const ValueKey('category-grid-choice-分类24'));
+    await tester.scrollUntilVisible(item,120,scrollable:viewport);
+    await tester.tap(item);
     await tester.pumpAndSettle();
     expect(find.text('账单 · 1 笔'),findsOneWidget);
     await tester.binding.setSurfaceSize(null);
@@ -143,6 +158,7 @@ void main() {
     await tester.pumpWidget(LedgerApp(store));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('annual-balance')),findsNothing);
+    await tester.tap(find.text('概览'));await tester.pumpAndSettle();
     expect(find.text('月收入'),findsOneWidget);
     await tester.tap(find.text('日账单'));
     await tester.pumpAndSettle();

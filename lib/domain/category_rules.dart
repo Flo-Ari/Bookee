@@ -20,7 +20,7 @@ class CategoryRules {
 
   static bool used(LedgerSnapshot s,String type,String name) =>
     s.entries.any((e)=>e.type==type&&e.category==name) ||
-    (type=='expense'&&(s.history.any((e)=>e.category==name)||s.budgets.any((b)=>b.category==name)));
+    (type=='expense'&&(s.history.any((e)=>e.category==name)||s.budgets.any((b)=>b.category==name)||(s.annualBudgets?.any((b)=>b.category==name)??false)));
 
   static LedgerSnapshot edit(LedgerSnapshot s,String type,String? oldName,String name,String icon) {
     name=name.trim();
@@ -33,7 +33,7 @@ class CategoryRules {
     if(oldName==null)categories.putIfAbsent(type,()=>[]).add(name);
     final icons=changed.categoryIcons.map((k,v)=>MapEntry(k,Map<String,String>.of(v)));
     icons.putIfAbsent(type,()=>{})[name]=icon;
-    return LedgerSnapshot(changed.history,changed.entries,categories,budgets:changed.budgets,categoryIcons:icons,assetTotals:changed.assetTotals);
+    return LedgerSnapshot(changed.history,changed.entries,categories,budgets:changed.budgets,annualBudgets:changed.annualBudgets,categoryIcons:icons,assetTotals:changed.assetTotals);
   }
   static LedgerSnapshot remove(LedgerSnapshot s,String type,String name,{String? target}) {
     final cats=s.categories[type]??[];
@@ -45,7 +45,7 @@ class CategoryRules {
     categories[type]!.remove(name);
     final icons=s.categoryIcons.map((k,v)=>MapEntry(k,Map<String,String>.of(v)));
     icons[type]?.remove(name);
-    return LedgerSnapshot(s.history,s.entries,categories,budgets:s.budgets,categoryIcons:icons,assetTotals:s.assetTotals);
+    return LedgerSnapshot(s.history,s.entries,categories,budgets:s.budgets,annualBudgets:s.annualBudgets,categoryIcons:icons,assetTotals:s.assetTotals);
   }
   static LedgerSnapshot _remap(LedgerSnapshot s,String type,String old,String next,{bool merge=false}){
     if(old==next)return s;
@@ -62,12 +62,17 @@ class CategoryRules {
       final key=(b.month,type=='expense'?rename(b.category):b.category);
       budgets.update(key,(v)=>v+b.cents,ifAbsent:()=>b.cents);
     }
+    final annual=<(int,String),int>{};
+    for(final b in s.annualBudgets??<AnnualBudget>[]){
+      final key=(b.year,type=='expense'?rename(b.category):b.category);
+      annual.update(key,(v)=>v+b.cents,ifAbsent:()=>b.cents);
+    }
     final cats=s.categories.map((k,v)=>MapEntry(k,List<String>.of(v)));
     if(merge){cats[type]!.remove(old);}else{cats[type]![cats[type]!.indexOf(old)]=next;}
     final icons=s.categoryIcons.map((k,v)=>MapEntry(k,Map<String,String>.of(v)));
     final previous=icons[type]?.remove(old);
     if(!merge&&previous!=null)icons[type]![next]=previous;
     return LedgerSnapshot(history.entries.map((e)=>HistoricAmount(e.key.$1,e.key.$2,e.value)).toList(),
-      entries,cats,budgets:budgets.entries.map((e)=>LedgerBudget(e.key.$1,e.key.$2,e.value)).toList(),categoryIcons:icons,assetTotals:s.assetTotals);
+      entries,cats,budgets:budgets.entries.map((e)=>LedgerBudget(e.key.$1,e.key.$2,e.value)).toList(),annualBudgets:s.annualBudgets==null?null:annual.entries.map((e)=>AnnualBudget(e.key.$1,e.key.$2,e.value)).toList(),categoryIcons:icons,assetTotals:s.assetTotals);
   }
 }

@@ -134,8 +134,9 @@ class _HomeState extends State<Home> {
     final s=LedgerWorkbook.decode(bytes);
     if(!mounted)return;
     final assetNote=s.assetTotals==null?'旧版文件不含资产，将保留本机资产。':'资产和负债将同时恢复。';
+    final annualNote=s.annualBudgets==null?'旧版文件不含年预算，将保留本机年预算。':'年预算将同时恢复。';
     if(!await confirm('恢复并替换本机账本？',
-      '文件包含 ${s.entries.length} 条明细、${s.history.length} 条历史分类汇总、${s.budgets.length} 条预算。确认后将替换本机账本。$assetNote 请先单独导出当前账本。')) return;
+      '文件包含 ${s.entries.length} 条明细、${s.history.length} 条历史分类汇总、${s.budgets.length} 条预算。确认后将替换本机账本。$assetNote$annualNote 请先单独导出当前账本。')) return;
     await widget.db.replace(s);await _load();notice('恢复成功');
   }
   Future<void> importWorkbook() async=>action(()async{
@@ -205,12 +206,15 @@ class _HomeState extends State<Home> {
       body:SafeArea(bottom:false,child:data==null
         ? Center(child:error==null?const CircularProgressIndicator():Text('读取失败：$error'))
         : IndexedStack(index:page,children:[
-          overview(),
           RecordsPane(data!,key:ValueKey(recordScope),initialType:recordType,initialCategory:recordCategory,initialPeriod:recordPeriod,
             onEdit:edit,onDelete:delete),
+          overview(),
           OtherPane(data!,assetTotals:assetTotals,onAssets:busy?null:editAssets,onSave:(b)=>action(()async{await widget.db.saveBudget(b);await _load();notice('预算已保存');}),
             onDelete:(b)async{if(await confirm('删除预算？','仅移除预算，不影响账单。'))await action(()async{
-              await widget.db.removeBudget(b.month,b.category);await _load();notice('预算已删除');});}),
+              await widget.db.removeBudget(b.month,b.category);await _load();notice('预算已删除');});},
+            onSaveAnnual:(b)=>action(()async{await widget.db.saveAnnualBudget(b);await _load();notice('预算已保存');}),
+            onDeleteAnnual:(b)async{if(await confirm('删除预算？','仅移除预算，不影响账单。'))await action(()async{
+              await widget.db.removeAnnualBudget(b.year,b.category);await _load();notice('预算已删除');});}),
           settings(),
         ])),
       floatingActionButton:page<=1&&data!=null?FloatingActionButton.extended(
@@ -219,8 +223,8 @@ class _HomeState extends State<Home> {
       bottomNavigationBar:NavigationBar(selectedIndex:page,
         onDestinationSelected:(v)=>setState(()=>page=v),
         destinations:const [
-          NavigationDestination(icon:Icon(Icons.insights_outlined),selectedIcon:Icon(Icons.insights),label:'概览'),
           NavigationDestination(icon:Icon(Icons.receipt_long_outlined),selectedIcon:Icon(Icons.receipt_long),label:'明细'),
+          NavigationDestination(icon:Icon(Icons.insights_outlined),selectedIcon:Icon(Icons.insights),label:'概览'),
           NavigationDestination(icon:Icon(Icons.widgets_outlined),selectedIcon:Icon(Icons.widgets),label:'其他'),
           NavigationDestination(icon:Icon(Icons.storage_outlined),selectedIcon:Icon(Icons.storage),label:'备份'),
         ]),
@@ -238,7 +242,7 @@ class _HomeState extends State<Home> {
   }
 
   void openBill(LedgerPeriod p)=>setState((){
-    recordCategory='';recordType='';recordPeriod=p;recordScope++;page=1;
+    recordCategory='';recordType='';recordPeriod=p;recordScope++;page=0;
   });
 
   Widget billContent(LedgerSnapshot s){
@@ -316,8 +320,12 @@ class _HomeState extends State<Home> {
         period.kind=='年'?'趋势仅使用有日期的明细，分类统计包含历史汇总。':'原账本年度汇总不拆分到月份或周。',
         style:const TextStyle(fontSize:12))),
       const SizedBox(height:12),
-      SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('趋势')),ButtonSegment(value:true,label:Text('占比'))],
-        selected:{showDistribution},showSelectedIcon:false,onSelectionChanged:(v)=>setState(()=>showDistribution=v.first)),
+      Row(children:[
+        for(final v in [false,true])Expanded(child:TextButton(
+          style:TextButton.styleFrom(backgroundColor:showDistribution==v?Theme.of(context).colorScheme.primaryContainer:Colors.transparent),
+          onPressed:()=>setState(()=>showDistribution=v),child:Text(v?'占比':'趋势',
+            style:TextStyle(fontWeight:showDistribution==v?FontWeight.w700:FontWeight.w400)))),
+      ]),
       if(showDistribution&&total>0)DistributionRing(rows,total),
       if(showDistribution&&total==0)const Empty(icon:Icons.donut_large,text:'本周期没有可展示的分类数据'),
       if(!showDistribution)TrendBars(trendFor(s,period,type)),
@@ -327,7 +335,7 @@ class _HomeState extends State<Home> {
       ])),
       if(rows.isEmpty) const Empty(icon:Icons.bar_chart_rounded,text:'本周期还没有记录。可在备份页导入 Excel 或直接记一笔。'),
       for(final row in rows) InkWell(onTap:()=>setState((){
-        recordCategory=row.key;recordType=type;recordPeriod=period;recordScope++;page=1;
+        recordCategory=row.key;recordType=type;recordPeriod=period;recordScope++;page=0;
       }),borderRadius:BorderRadius.circular(16),child:CategoryRow(name:row.key,icon:s.icon(type,row.key),cents:row.value,percent:row.value/total*100,max:rows.first.value)),
     ]);
   }

@@ -32,6 +32,7 @@ void main(){
       expect(initial.budgets,isEmpty);
       await db.saveBudget(const LedgerBudget('2026-12','',50000));
       await db.saveBudget(const LedgerBudget('2026-12','餐饮',10000));
+      await db.saveAnnualBudget(const AnnualBudget(2026,'餐饮',200000));
       await LedgerService(db).saveAssetTotals(const AssetTotals(32500,4500));
       await db.db.close();
       final reopened=LedgerDatabase(databasePath:path);
@@ -39,6 +40,8 @@ void main(){
       final all=await reopened.snapshot();
       expect((await LedgerService(reopened).loadAssetTotals()).netCents,28000);
       expect(all.budgets.length,2);
+      expect(all.annualBudgets!.single.cents,200000);
+      expect(annualBudgetSpent(all,all.annualBudgets!.single),1234);
       expect(budgetSpent(all,all.budgets.first),1234);
       await reopened.removeBudget('2026-12','餐饮');
       expect((await reopened.snapshot()).budgets.length,1);
@@ -61,10 +64,13 @@ void main(){
       expect((await LedgerService(sorted).loadAssetTotals()).netCents,28000);
       final backup=LedgerWorkbook.decode(LedgerWorkbook.encode(after));
       await LedgerService(sorted).saveAssetTotals(AssetTotals.zero);
+      await sorted.removeAnnualBudget(2026,'餐饮');
       await sorted.replace(backup);
+      expect((await sorted.snapshot()).annualBudgets!.single.cents,200000);
       expect((await LedgerService(sorted).loadAssetTotals()).netCents,28000);
       await sorted.replace(LedgerSnapshot(after.history,after.entries,after.categories,budgets:after.budgets,categoryIcons:after.categoryIcons));
       expect((await LedgerService(sorted).loadAssetTotals()).netCents,28000);
+      expect((await sorted.snapshot()).annualBudgets!.single.cents,200000);
       await sorted.db.close();
     }finally{await dir.delete(recursive:true);}
   });

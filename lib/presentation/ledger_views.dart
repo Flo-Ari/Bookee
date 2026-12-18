@@ -58,15 +58,8 @@ class _RecordsPaneState extends State<RecordsPane>{
   void reset(){setState((){search.clear();type='';category='';period=LedgerPeriod('月',DateTime.now());searching=false;});}
   Future<void> pickPeriod()async{
     FocusScope.of(context).unfocus();
-    final p=period;
-    if(p==null||p.kind=='月'){
-      final selected=await showDialog<DateTime>(context:context,builder:(_)=>RecordMonthDialog(p?.anchor??DateTime.now()));
-      if(selected!=null&&mounted)setState(()=>period=LedgerPeriod('月',selected));
-    }else{
-      final selected=await showDatePicker(context:context,initialDate:p.anchor,firstDate:DateTime(1900),lastDate:DateTime(2200,12,31),
-        initialDatePickerMode:p.kind=='年'?DatePickerMode.year:DatePickerMode.day);
-      if(selected!=null&&mounted)setState(()=>period=LedgerPeriod(p.kind,selected));
-    }
+    final selected=await showDialog<DateTime>(context:context,builder:(_)=>RecordMonthDialog(period?.anchor??DateTime.now()));
+    if(selected!=null&&mounted)setState(()=>period=LedgerPeriod('月',selected));
   }
   Widget summary(CashFlow flow,ColorScheme scheme){
     final p=period;
@@ -102,13 +95,10 @@ class _RecordsPaneState extends State<RecordsPane>{
     return ListView(padding:const EdgeInsets.fromLTRB(0,8,0,100),children:[
       Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:summary(cashFlow(entries),scheme)),
       Padding(padding:const EdgeInsets.fromLTRB(12,8,8,6),child:Row(children:[
-        Expanded(flex:3,child:CompactChoice<String>(key:const ValueKey('records-category-filter'),maxMenuHeight:264,value:category,values:['',...categories],label:(v)=>v.isEmpty?'全部分类':v,
-          icon:(v)=>v.isEmpty?null:iconFor(v,s.icon(type.isEmpty?'expense':type,v)),onChange:(v)=>setState(()=>category=v))),
+        Expanded(flex:3,child:CategoryGridChoice(key:const ValueKey('records-category-filter'),value:category,values:['',...categories],label:(v)=>v.isEmpty?'全部分类':v,
+          icon:(v)=>v.isEmpty?Icons.grid_view_outlined:iconFor(v,s.icon(type.isEmpty?(s.categories['expense']?.contains(v)==true?'expense':'income'):type,v)),onChange:(v)=>setState(()=>category=v))),
         const SizedBox(width:5),
         Expanded(flex:2,child:CompactChoice<String>(value:type,values:const ['','expense','income'],label:(v)=>v=='expense'?'支出':v=='income'?'收入':'全部',onChange:(v)=>setState((){type=v;category='';}))),
-        const SizedBox(width:5),
-        Expanded(flex:2,child:CompactChoice<String>(value:period?.kind??'',values:const ['','日','周','月','年'],label:(v)=>v.isEmpty?'不限日期':'按$v',
-          onChange:(v)=>setState(()=>period=v.isEmpty?null:LedgerPeriod(v,v=='周'?DateTime.now():(period?.anchor??DateTime.now()))))),
         IconButton(tooltip:'搜索账单',onPressed:()=>setState(()=>searching=!searching),icon:Icon(searching?Icons.search_off:Icons.search)),
       ])),
       if(searching)Padding(padding:const EdgeInsets.fromLTRB(16,0,16,10),child:TextField(controller:search,onChanged:(_)=>setState((){}),
@@ -160,38 +150,70 @@ class _RecordMonthDialogState extends State<RecordMonthDialog>{
 class OtherPane extends StatefulWidget{
   final LedgerSnapshot data;
   final Future<void> Function(LedgerBudget) onSave,onDelete;
+  final Future<void> Function(AnnualBudget) onSaveAnnual,onDeleteAnnual;
   final AssetTotals assetTotals;
   final VoidCallback? onAssets;
-  const OtherPane(this.data,{super.key,required this.onSave,required this.onDelete,required this.assetTotals,required this.onAssets});
+  const OtherPane(this.data,{super.key,required this.onSave,required this.onDelete,required this.onSaveAnnual,required this.onDeleteAnnual,required this.assetTotals,required this.onAssets});
   @override State<OtherPane> createState()=>_OtherPaneState();
 }
 class _OtherPaneState extends State<OtherPane>{
   DateTime month=DateTime.now();
-  Future<void> edit({LedgerBudget? budget,bool overall=false})async{
-    final key=monthKey(month);
-    final owned=widget.data.budgets.where((b)=>b.month==key).map((b)=>b.category).toSet();
-    final cats=<String>{...?widget.data.categories['expense'],if(budget!=null)budget.category}
-      ..removeWhere((c)=>c.isEmpty||(owned.contains(c)&&c!=budget?.category));
+  int year=DateTime.now().year;
+  bool annual=false;
+  List<({String category,int cents,int spent})> get budgets {
+    final data=widget.data;
+    final rows=annual
+      ? [for(final b in data.annualBudgets??<AnnualBudget>[])if(b.year==year)(category:b.category,cents:b.cents,spent:annualBudgetSpent(data,b))]
+      : [for(final b in data.budgets)if(b.month==monthKey(month))(category:b.category,cents:b.cents,spent:budgetSpent(data,b))];
+    return rows..sort((a,b)=>a.category.compareTo(b.category));
+  }
+  Future<void> edit({String? category,int? cents,bool overall=false})async{
+    final isAnnual=annual,selectedYear=year,selectedMonth=monthKey(month);
+    final owned=budgets.map((b)=>b.category).toSet();
+    final cats=<String>{...?widget.data.categories['expense'],if(category!=null)category}
+      ..removeWhere((c)=>c.isEmpty||(owned.contains(c)&&c!=category));
     if(!overall&&cats.isEmpty){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('所有支出分类都已经设置预算')));return;
     }
-    final result=await showDialog<LedgerBudget>(context:context,builder:(context)=>BudgetDialog(month:key,category:overall?'':(budget?.category??cats.first),
-      categories:cats.toList(),budget:budget,overall:overall));
-    if(result!=null&&mounted)await widget.onSave(result);
+    final result=await showDialog<(String,int)>(context:context,builder:(context)=>BudgetDialog(category:overall?'':(category??cats.first),
+      categories:cats.toList(),cents:cents,overall:overall,annual:isAnnual,icon:(c)=>iconFor(c,widget.data.icon('expense',c))));
+    if(result==null||!mounted)return;
+    if(isAnnual){await widget.onSaveAnnual(AnnualBudget(selectedYear,result.$1,result.$2));}
+    else{await widget.onSave(LedgerBudget(selectedMonth,result.$1,result.$2));}
   }
   @override Widget build(BuildContext context){
-    final key=monthKey(month);
-    final budgets=widget.data.budgets.where((b)=>b.month==key).toList()..sort((a,b)=>a.category.compareTo(b.category));
-    final hasOverall=budgets.any((b)=>b.category.isEmpty);
+    final scheme=Theme.of(context).colorScheme;
+    final rows=budgets;
+    final hasOverall=rows.any((b)=>b.category.isEmpty);
     return ListView(padding:const EdgeInsets.fromLTRB(18,8,18,24),children:[
-      MonthNavigator(month,(d)=>setState(()=>month=d)),
-      Text('分类预算',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      const SizedBox(height:10),
-      if(!hasOverall)Card(elevation:0,color:Theme.of(context).colorScheme.surfaceContainerLow,child:ListTile(title:const Text('尚未设置总预算'),subtitle:const Text('设定本月可支出的金额'),trailing:const Icon(Icons.add_circle_outline),onTap:()=>edit(overall:true))),
-      for(final b in budgets.where((b)=>b.category.isEmpty))BudgetCard(b,spent:budgetSpent(widget.data,b),onEdit:()=>edit(budget:b,overall:true),onDelete:()=>widget.onDelete(b)),
-      for(final b in budgets.where((b)=>b.category.isNotEmpty))BudgetCard(b,spent:budgetSpent(widget.data,b),onEdit:()=>edit(budget:b),onDelete:()=>widget.onDelete(b)),
-      const SizedBox(height:10),
-      OutlinedButton.icon(onPressed:()=>edit(),icon:const Icon(Icons.add),label:const Text('添加分类预算')),
+      Card(key:const ValueKey('budget-section'),elevation:0,color:scheme.surfaceContainerLow,clipBehavior:Clip.antiAlias,
+        child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[
+            Icon(Icons.savings_outlined,size:20,color:scheme.primary),
+            const SizedBox(width:8),
+            const Expanded(child:Text('预算',style:TextStyle(fontSize:16,fontWeight:FontWeight.w700))),
+          ]),
+          const SizedBox(height:8),
+          Row(children:[
+            for(final v in [false,true])Expanded(child:TextButton(
+              style:TextButton.styleFrom(backgroundColor:annual==v?scheme.primaryContainer:Colors.transparent),
+              onPressed:()=>setState(()=>annual=v),child:Text(v?'年预算':'月预算',style:TextStyle(fontWeight:annual==v?FontWeight.w700:FontWeight.w400)))),
+          ]),
+          if(annual)Row(children:[
+            IconButton(tooltip:'上一预算年',onPressed:year>1900?()=>setState(()=>year--):null,icon:const Icon(Icons.chevron_left)),
+            Expanded(child:Text('$year 年',textAlign:TextAlign.center,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700))),
+            IconButton(tooltip:'下一预算年',onPressed:year<2200?()=>setState(()=>year++):null,icon:const Icon(Icons.chevron_right)),
+          ])else MonthNavigator(month,(d)=>setState(()=>month=d)),
+          if(!hasOverall)ListTile(contentPadding:EdgeInsets.zero,title:const Text('尚未设置总预算'),trailing:const Icon(Icons.add_circle_outline),onTap:()=>edit(overall:true)),
+          for(final b in rows)...[
+            const Divider(height:16),
+            BudgetCard(category:b.category,cents:b.cents,spent:b.spent,annual:annual,
+              onEdit:()=>edit(category:b.category,cents:b.cents,overall:b.category.isEmpty),
+              onDelete:()=>annual?widget.onDeleteAnnual(AnnualBudget(year,b.category,b.cents)):widget.onDelete(LedgerBudget(monthKey(month),b.category,b.cents))),
+          ],
+          const SizedBox(height:8),
+          TextButton.icon(onPressed:()=>edit(),icon:const Icon(Icons.add),label:const Text('添加分类预算')),
+        ]))),
       const SizedBox(height:12),
       AssetSummaryCard(widget.assetTotals,onEdit:widget.onAssets),
     ]);
@@ -199,62 +221,64 @@ class _OtherPaneState extends State<OtherPane>{
 }
 
 class BudgetDialog extends StatefulWidget {
-  final String month,category;
+  final String category;
   final List<String> categories;
-  final LedgerBudget? budget;
-  final bool overall;
-  const BudgetDialog({super.key,required this.month,required this.category,required this.categories,required this.budget,required this.overall});
+  final int? cents;
+  final bool overall,annual;
+  final IconData Function(String) icon;
+  const BudgetDialog({super.key,required this.category,required this.categories,required this.cents,required this.overall,required this.annual,required this.icon});
   @override State<BudgetDialog> createState()=>_BudgetDialogState();
 }
 class _BudgetDialogState extends State<BudgetDialog>{
   late String category;
   late TextEditingController amount;
   String? error;
-  @override void initState(){super.initState();category=widget.category;amount=TextEditingController(text:widget.budget==null?'':money(widget.budget!.cents));}
+  @override void initState(){super.initState();category=widget.category;amount=TextEditingController(text:widget.cents==null?'':money(widget.cents!));}
   @override void dispose(){amount.dispose();super.dispose();}
-  @override Widget build(BuildContext context)=>AlertDialog(title:Text(widget.overall?'月度总预算':'分类预算'),
+  @override Widget build(BuildContext context)=>AlertDialog(title:Text(widget.overall?(widget.annual?'年度总预算':'月度总预算'):(widget.annual?'年度分类预算':'月度分类预算')),
     content:Column(mainAxisSize:MainAxisSize.min,children:[
-      if(!widget.overall&&widget.budget==null)CompactChoice<String>(value:category,values:widget.categories,label:(v)=>v,icon:iconFor,onChange:(v)=>setState(()=>category=v)),
-      if(!widget.overall&&widget.budget!=null)Text(category),
-      TextField(controller:amount,autofocus:true,keyboardType:const TextInputType.numberWithOptions(decimal:true),
+      if(!widget.overall&&widget.cents==null)CategoryGridChoice(key:const ValueKey('budget-category-filter'),value:category,values:widget.categories,label:(v)=>v,icon:widget.icon,onChange:(v)=>setState(()=>category=v)),
+      if(!widget.overall&&widget.cents!=null)Text(category),
+      TextField(controller:amount,autofocus:widget.overall||widget.cents!=null,keyboardType:const TextInputType.numberWithOptions(decimal:true),
         decoration:InputDecoration(labelText:'预算金额',prefixText:'¥ ',errorText:error)),
     ]),actions:[
       TextButton(onPressed:()=>Navigator.pop(context),child:const Text('取消')),
       FilledButton(onPressed:(){
         final cents=parseMoney(amount.text);
         if(cents==null){setState(()=>error='请输入大于 0 的金额');return;}
-        Navigator.pop(context,LedgerBudget(widget.month,category,cents));
+        Navigator.pop(context,(category,cents));
       },child:const Text('保存预算')),
     ]);
 }
 
 class BudgetCard extends StatelessWidget {
-  final LedgerBudget budget;
-  final int spent;
+  final String category;
+  final int cents,spent;
+  final bool annual;
   final VoidCallback onEdit,onDelete;
-  const BudgetCard(this.budget,{super.key,required this.spent,required this.onEdit,required this.onDelete});
+  const BudgetCard({super.key,required this.category,required this.cents,required this.annual,required this.spent,required this.onEdit,required this.onDelete});
   @override Widget build(BuildContext context){
-    final remaining=budget.cents-spent;
+    final remaining=cents-spent;
     final color=remaining<0?Theme.of(context).colorScheme.error:Theme.of(context).colorScheme.primary;
-    return Card(elevation:0,color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
-        Expanded(child:Text(budget.category.isEmpty?'月度总预算':budget.category,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),
+        Expanded(child:Text(category.isEmpty?(annual?'年度总预算':'月度总预算'):category,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),
         IconButton(tooltip:'编辑预算',onPressed:onEdit,icon:const Icon(Icons.edit_outlined,size:19)),
         IconButton(tooltip:'删除预算',onPressed:onDelete,icon:const Icon(Icons.delete_outline,size:19)),
       ]),
-      if(budget.category.isEmpty)...[
+      if(category.isEmpty)...[
         Text(remaining<0?'超支 ¥${money(-remaining)}':'剩余 ¥${money(remaining)}',key:const ValueKey('overall-budget-difference'),
           style:TextStyle(color:color,fontSize:23,fontWeight:FontWeight.w700)),
         const SizedBox(height:8),
       ],
-      Text('已用 ¥${money(spent)} / ¥${money(budget.cents)}',style:const TextStyle()),
+      Text('已用 ¥${money(spent)} / ¥${money(cents)}',style:const TextStyle()),
       const SizedBox(height:9),
-      ClipRRect(borderRadius:BorderRadius.circular(5),child:LinearProgressIndicator(minHeight:8,value:(spent/budget.cents).clamp(0.0,1.0).toDouble(),color:color,backgroundColor:Theme.of(context).colorScheme.surfaceContainerHighest)),
-      if(budget.category.isNotEmpty)...[
+      ClipRRect(borderRadius:BorderRadius.circular(5),child:LinearProgressIndicator(minHeight:8,value:(spent/cents).clamp(0.0,1.0).toDouble(),color:color,backgroundColor:Theme.of(context).colorScheme.surfaceContainerHighest)),
+      if(category.isNotEmpty)...[
         const SizedBox(height:8),
         Text(remaining<0?'超支 ¥${money(-remaining)}':'剩余 ¥${money(remaining)}',style:TextStyle(color:color,fontWeight:FontWeight.w700)),
       ],
-    ])));
+    ]);
   }
 }
 
@@ -319,4 +343,3 @@ class _RingPainter extends CustomPainter {
   }
   @override bool shouldRepaint(covariant _RingPainter oldDelegate)=>true;
 }
-
