@@ -185,13 +185,14 @@ jobs:
             echo "::error::APK signer does not match the permanent signing certificate."
             exit 1
           fi
-          python3 tools/release_manifest.py --tag "$TAG" --apk release/bookee.apk --out release/update.json --signer-sha256 "$signer"
-          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | select(any(.assets[]; .name == "update.json")) | .tag_name')
+          python3 tools/release_manifest.py --tag "$TAG" --apk release/bookee.apk --out release/android-update.json --signer-sha256 "$signer"
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | select(any(.assets[]; .name == "android-update.json" or .name == "update.json")) | .tag_name')
           previous=${previous%%$'\n'*}
           if [ -n "$previous" ]; then
             mkdir -p "$RUNNER_TEMP/previous-release"
-            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern update.json --dir "$RUNNER_TEMP/previous-release"
-            python3 - "$RUNNER_TEMP/previous-release/update.json" release/update.json <<'PYCODE'
+            previous_manifest=$(gh release view "$previous" --repo "$GITHUB_REPOSITORY" --json assets --jq 'if any(.assets[]; .name == "android-update.json") then "android-update.json" else "update.json" end')
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern "$previous_manifest" --dir "$RUNNER_TEMP/previous-release"
+            python3 - "$RUNNER_TEMP/previous-release/$previous_manifest" release/android-update.json <<'PYCODE'
           import json,sys
           old,new=(json.load(open(f)) for f in sys.argv[1:])
           if old['signerSha256']!=new['signerSha256']:
@@ -210,7 +211,13 @@ jobs:
         run: |
           set -euo pipefail
           # No real workbook or credentials are included in any release assets.
-          gh release create "$TAG" release/bookee.apk release/update.json release/bookee.ipa release/ios-update.json release/sidestore.json release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "bookee $TAG" --notes "Android 已签名 APK；iOS 为待 SideStore 本机免费签名的 IPA。保留原应用覆盖更新，建议先备份。"
+          # One transition release supports clients shipped before the rename.
+          compatibility=()
+          if [ "$TAG" = "v0.1.12" ]; then
+            cp release/android-update.json release/update.json
+            compatibility=(release/update.json)
+          fi
+          gh release create "$TAG" release/bookee.apk release/android-update.json "${compatibility[@]}" release/bookee.ipa release/ios-update.json release/sidestore.json release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "bookee $TAG" --notes "Android 已签名 APK；iOS 为待 SideStore 本机免费签名的 IPA。保留原应用覆盖更新，建议先备份。"
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/ledger.jks" android/key.properties

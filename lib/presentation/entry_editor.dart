@@ -17,6 +17,7 @@ class _EditorState extends State<Editor>{
   late DateTime date;
   late bool explicitDate;
   late AmountDraft amount;
+  bool replaceInitialAmount=false;
   late TextEditingController note;
   bool editing=false,changing=false;
   String? error;
@@ -91,6 +92,7 @@ class _EditorState extends State<Editor>{
     date=e==null?(widget.initialDate??DateTime.now()):DateTime.parse(e.date);
     explicitDate=e!=null||dateKey(date)!=dateKey(DateTime.now());
     amount=e==null?const AmountDraft():AmountDraft(money(e.cents));
+    replaceInitialAmount=e!=null;
     note=TextEditingController(text:e?.note??'');
   }
 
@@ -164,7 +166,13 @@ class _EditorState extends State<Editor>{
 
   void pressAmount(String key){
     widget.feedback(EntryCue.amount);
-    setState((){amount=amount.press(key);error=null;});
+    setState((){
+      // Preserve the original until the first keypad input. A digit or
+      // decimal starts a replacement; operators and backspace edit normally.
+      if(replaceInitialAmount&&(key=='.'||RegExp(r'^\d$').hasMatch(key)))amount=const AmountDraft();
+      replaceInitialAmount=false;
+      amount=amount.press(key);error=null;
+    });
   }
 
   Widget categoryGrid(ColorScheme scheme){

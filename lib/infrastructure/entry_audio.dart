@@ -45,7 +45,7 @@ class EntryAudio {
       }
       // Avoid playing stale feedback after a slow plugin initialization.
       if(pool!=null&&DateTime.now().difference(requested)<const Duration(milliseconds:450)){
-        await pool.start(volume:.65);
+        await pool.start(volume:1.0);
       }
     }catch(_){/* Audio failure must never affect entry or persistence. */}
   }

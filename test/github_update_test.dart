@@ -4,10 +4,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:bookee/infrastructure/github_update.dart';
 
-Map<String,dynamic> release(String tag,{bool draft=false,bool pre=false,bool manifest=true})=>{
+Map<String,dynamic> release(String tag,{bool draft=false,bool pre=false,bool manifest=true,bool renamed=false,bool compatibility=false})=>{
   'tag_name':tag,'draft':draft,'prerelease':pre,
   'assets':[
-    if(manifest){'name':'update.json','id':1,'size':200},
+    if(manifest){'name':renamed?'android-update.json':'update.json','id':1,'size':200},
+    if(compatibility){'name':'update.json','id':5,'size':200},
     {'name':'bookee.apk','id':2,'size':100},
   ],
 };
@@ -37,6 +38,26 @@ void main(){
     final result=await GithubUpdate(client).latest();
     expect(result?.$1.tag,'v0.1.3-alpha.1');
     expect(result?.$1.versionCode,6);
+  });
+  test('Android prefers renamed manifest, reads legacy, and ignores compatibility duplicate',()async{
+    final downloaded=<String>[];
+    final result=await GithubUpdate(MockClient((r)async{
+      if(r.url.host=='api.github.com')return http.Response(jsonEncode([
+        release('v0.1.12',renamed:true,compatibility:true),
+        release('v0.1.11'),
+        release('v0.1.13',renamed:true),
+      ]),200);
+      downloaded.add(r.url.path);
+      final tag=r.url.path.split('/')[5];
+      final code=tag=='v0.1.13'?16:tag=='v0.1.12'?15:14;
+      return http.Response(jsonEncode(manifest(tag,code)),200);
+    })).latest();
+    expect(result?.$1.tag,'v0.1.13');
+    expect(downloaded,[
+      '/Flo-Ari/bookee/releases/download/v0.1.12/android-update.json',
+      '/Flo-Ari/bookee/releases/download/v0.1.11/update.json',
+      '/Flo-Ari/bookee/releases/download/v0.1.13/android-update.json',
+    ]);
   });
   test('iOS uses its own manifest and ignores Android-only releases',()async{
     final client=MockClient((request)async{

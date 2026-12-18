@@ -24,7 +24,7 @@ def write(name, duration, clicks):
         t = i/RATE
         val = sum(gain*transient(t-offset,length,freq,decay,noise,rng)
                   for offset,length,freq,decay,noise,gain in clicks)
-        samples.append(round(max(-1.,min(1.,val))*32767))
+        samples.append(round(max(-1.,min(1.,val*2))*32767))
     with wave.open(str(OUT / f"{name}.wav"), "wb") as f:
         f.setparams((1,2,RATE,len(samples),"NONE","not compressed"))
         f.writeframes(struct.pack(f"<{len(samples)}h",*samples))

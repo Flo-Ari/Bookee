@@ -128,9 +128,7 @@ class _HomeState extends State<Home> {
     if(result!=null) await action(()async{await widget.db.save(result);entryCue(EntryCue.complete);await _load();});
   }
   Future<void> delete(LedgerEntry e) async {
-    if(await confirm('删除账单？','${e.category} · ¥${money(e.cents)} 将从本机删除。')) {
-      await action(()async{await widget.db.remove(e.id);await _load();notice('已删除');});
-    }
+    await action(()async{await widget.db.remove(e.id);await _load();notice('已删除');});
   }
   Rect? get shareOrigin {
     final box=context.findRenderObject();

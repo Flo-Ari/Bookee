@@ -87,7 +87,9 @@ class GithubUpdate {
         if(a['id'] is! int||(a['id'] as int)<=0||a['size'] is! int||(a['size'] as int)<=0)return null;
         return a;
       }
-      final manifestAsset=ios?'ios-update.json':'update.json';
+      // Prefer the platform-specific name; older releases remain readable.
+      final manifestAsset=ios?'ios-update.json':
+        (find('android-update.json')!=null?'android-update.json':'update.json');
       final meta=find(manifestAsset);
       if(meta==null)continue; // unsigned legacy QA packages are not installable updates
       if((meta['size'] as int)>32768)throw const FormatException('更新清单太大');

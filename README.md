@@ -27,7 +27,7 @@ flutter run -d chrome
 GitHub Actions 构建 browser-preview 和 android-debug-apk；调试构建仅保存在 Actions 工件，不创建版本 tag 或 Release。只有永久签名构建才发布版本，只保留最近三个版本 tag 和 Release。浏览器预览为模拟数据。Android applicationId 不变；所有发行包保持同一永久签名。旧安装包签名不同，须先导出并验证账本备份。
 
 ## 发布
-Git 使用 SHA-1 对象 ID；新 APK 仅提供 SHA256SUMS 和 update.json（不另附 SHA1SUMS）。CI 使用同仓库内置 GITHUB_TOKEN 发布，无需额外发布令牌。永久 Android 签名以 GitHub Secrets 保存，不进入源码、APK 或账本。缺少签名时，CI 仅提供 Actions 构建工件，不创建 Release；可升级的 APK 与 update.json 只在永久签名构建通过后发布。
+Git 使用 SHA-1 对象 ID；新 APK 仅提供 SHA256SUMS 和 android-update.json（不另附 SHA1SUMS）。CI 使用同仓库内置 GITHUB_TOKEN 发布，无需额外发布令牌。永久 Android 签名以 GitHub Secrets 保存，不进入源码、APK 或账本。缺少签名时，CI 仅提供 Actions 构建工件，不创建 Release；可升级的 APK 与 android-update.json 只在永久签名构建通过后发布。
 
 Cloudflare 仅用于私有备份：配置 R2 私有 bucket、独立 BACKUP_TOKENS 后部署 cloud/，应用中填写 HTTPS URL 与独立令牌。Google Drive 和 OneDrive 走 Android 系统文件选择器；需云盘应用实际提供文档位置，并非直接 OAuth API。无自动上传。
 
@@ -38,3 +38,5 @@ Cloudflare 仅用于私有备份：配置 R2 私有 bucket、独立 BACKUP_TOKEN
 ### iPhone
 参见 [iOS 安装与续签](docs/IOS.md)。使用 GitHub Release 的 IPA 经 SideStore 本机免费签名，
 或在 SideStore 添加发行软件源。首次安装需要 Mac/电脑；后续通过手机续签。
+
+Android v0.1.12 提供一次性 update.json 兼容副本，使更早安装的版本能够通过应用内更新迁移到新命名；后续发布仅使用 android-update.json。

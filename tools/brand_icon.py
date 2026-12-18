@@ -2,22 +2,13 @@
 """Original bookee icon, shared by launcher, web preview and SideStore.
 Pure Python rasterizer so the same design can be generated in Linux/macOS CI.
 """
-import math
 from pathlib import Path
 import struct
 import zlib
 
 ROOT=Path(__file__).resolve().parents[1]
-BACKGROUND=(222,235,228,255)  # pale sage, aligned with the existing theme
-PRIMARY=(41,125,112,255)      # bookee accent
-INK=(249,252,250,255)
-SPINE=(152,197,185,255)
-
-def rounded(x,y,l,t,r,b,rad):
-    if not (l<=x<=r and t<=y<=b):
-        return False
-    cx=max(l+rad,min(x,r-rad));cy=max(t+rad,min(y,b-rad))
-    return (x-cx)**2+(y-cy)**2<=rad*rad
+BACKGROUND=(41,125,112,255)   # bookee theme color, solid edge to edge
+INK=(255,255,255,255)
 
 def stroke(x,y,a,b,width):
     dx=b[0]-a[0];dy=b[1]-a[1]
@@ -29,13 +20,15 @@ def color(x,y,adaptive):
     if adaptive:
         x=(x-.5)/.81+.5;y=(y-.5)/.81+.5
     c=(0,0,0,0) if adaptive else BACKGROUND
-    if rounded(x,y,.225,.175,.775,.825,.085):
-        c=PRIMARY
-    if rounded(x,y,.294,.238,.316,.762,.011):
-        c=SPINE
-    if rounded(x,y,.382,.319,.675,.363,.022) or rounded(x,y,.382,.444,.633,.488,.022):
-        c=INK
-    if stroke(x,y,(.423,.62),(.495,.691),.046) or stroke(x,y,(.495,.691),(.664,.544),.046):
+    # A bold, open yuan mark and a short baseline suggest money + ledger.
+    # No inner container, shadows, gradients or extra decoration.
+    lines=(
+        ((.32,.25),(.50,.44)), ((.68,.25),(.50,.44)),
+        ((.50,.44),(.50,.67)),
+        ((.34,.45),(.66,.45)), ((.34,.55),(.66,.55)),
+        ((.35,.77),(.65,.77)),
+    )
+    if any(stroke(x,y,a,b,.048) for a,b in lines):
         c=INK
     return c
 
@@ -67,7 +60,7 @@ def apply_android(res):
     render(res/"drawable-nodpi/bookee_icon_foreground.png",432,adaptive=True)
     colors=res/"values/bookee_icon_colors.xml"
     colors.parent.mkdir(parents=True,exist_ok=True)
-    colors.write_text('<resources><color name="bookee_icon_background">#DEEBE4</color></resources>\n')
+    colors.write_text('<resources><color name="bookee_icon_background">#297D70</color></resources>\n')
     folder=res/"mipmap-anydpi-v26"
     folder.mkdir(parents=True,exist_ok=True)
     xml=('<?xml version="1.0" encoding="utf-8"?>\n'

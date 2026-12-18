@@ -243,6 +243,24 @@ void main() {
     await tester.tap(find.text('编辑账单'));
     await tester.pumpAndSettle();
     expect(find.text('编辑账单'),findsOneWidget);
+    // An unmodified amount is preserved when saving.
+    expect(find.text('¥300.00'),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('amount-key-done')));
+    await tester.pumpAndSettle();
+    expect((await store.snapshot()).entries.firstWhere((e)=>e.id=='previous').cents,30000);
+    await tester.longPress(find.text('+¥300.00'));await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑账单'));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('amount-key-2')));await tester.pump();
+    expect(find.text('¥2'),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('amount-key-5')));await tester.pump();
+    expect(find.text('¥25'),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('amount-key-done')));await tester.pumpAndSettle();
+    final edited=(await store.snapshot()).entries.firstWhere((e)=>e.id=='previous');
+    expect(edited.cents,2500);expect(edited.note,'备注');
+    await tester.longPress(find.text('+¥25.00'));await tester.pumpAndSettle();
+    await tester.tap(find.text('删除账单'));await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog),findsNothing);
+    expect((await store.snapshot()).entries.map((e)=>e.id),['current']);
     await tester.binding.setSurfaceSize(null);
   });
   testWidgets('custom category dialog closes cleanly and persists icon', (tester) async {
