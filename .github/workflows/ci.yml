@@ -137,10 +137,19 @@ jobs:
           mkdir -p release
           cp build/app/outputs/flutter-apk/app-release.apk release/bookee.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs release/bookee.apk > "$RUNNER_TEMP/ledger-signature.txt"
-          signer=$(sed -nE 's/^Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)$/\1/p' "$RUNNER_TEMP/ledger-signature.txt" | tr A-F a-f)
-          test -n "$signer"
-          test "$(grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:' "$RUNNER_TEMP/ledger-signature.txt")" = 1
+          # Preserve verification output for diagnosis; never print signing secrets.
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs release/bookee.apk | tee "$RUNNER_TEMP/ledger-signature.txt"
+          signer=$(python3 - "$RUNNER_TEMP/ledger-signature.txt" <<'PYCODE'
+          import pathlib,re,sys
+          report=pathlib.Path(sys.argv[1]).read_text()
+          matches=re.findall(r'^\s*Signer\s+#(\d+)\s+certificate(?:\s+#1)?\s+SHA-256 digest:\s*([0-9a-fA-F:]{64,95})\s*$',report,re.M)
+          fingerprints={(idx,fp.replace(':','').lower()) for idx,fp in matches}
+          if len(fingerprints)!=1 or not all(idx=='1' and re.fullmatch(r'[0-9a-f]{64}',fp) for idx,fp in fingerprints):
+              sys.exit('Expected one verified APK signing certificate fingerprint')
+          print(next(iter(fingerprints))[1])
+          PYCODE
+          )
           if [ "$signer" != "$SIGNER_SHA256" ]; then
             echo "::error::APK signer does not match the permanent signing certificate."
             exit 1
@@ -169,7 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           # No real workbook or credentials are included in any release assets.
-          gh release create "$TAG" release/bookee.apk release/update.json release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --latest --title "bookee $TAG" --notes "Android 安装包，支持应用内更新。若已安装版本签名不同，请先导出并验证账本备份。"
+          gh release create "$TAG" release/bookee.apk release/update.json release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "bookee $TAG" --notes "Android 安装包，支持应用内更新。若已安装版本签名不同，请先导出并验证账本备份。"
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/ledger.jks" android/key.properties
