@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/services.dart';
@@ -13,13 +14,16 @@ class AppUpdater {
   static Future<int> installedCode() async=>int.tryParse((await PackageInfo.fromPlatform()).buildNumber)??0;
   static Future<String> installedVersion() async=>(await PackageInfo.fromPlatform()).version;
   static Future<void> openReleases() async=>channel.invokeMethod<void>('openReleases');
-  static Future<UpdateManifest> check() async {
+  static Future<UpdateManifest?> check() async {
     if(!Platform.isAndroid)throw UnsupportedError('当前仅支持安卓更新');
     final client=http.Client();
     try{
-      final (manifest,_)=await GithubUpdate(client).latest();
-      return manifest;
-    }finally{client.close();}
+      final result=await GithubUpdate(client).latest();
+      return result?.$1;
+    }on TimeoutException{return null;}
+    on http.ClientException{return null;}
+    on SocketException{return null;}
+    finally{client.close();}
   }
   static Future<bool> validFile(File f,UpdateManifest manifest)async{
     if(!await f.exists()||await f.length()!=manifest.size)return false;

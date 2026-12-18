@@ -8,7 +8,7 @@ Android-first Flutter / SQLite offline ledger, Apache-2.0. Private source; publi
 - 浅色、深色、跟随系统；SQLite 本地保存设置。
 - XLSX 文件迁移（格式 v3，兼容 v1/v2）；金额保存为整数分。
 - 手动云备份：Cloudflare 私有 Worker 或 Android 文件提供程序（Google Drive、OneDrive，取决于已安装和登录的云盘应用）。
-- 更新独立于云备份：公开 APK Release、SHA-256、Android 签名和版本检查；手机不需要 GitHub Token 或 Worker。
+- 更新独立于云备份：公开 APK Release（含预发布）、SHA-256、Android 签名和版本检查；无公开更新清单时进入私有发布页。手机不需要内置 GitHub Token 或 Worker。
 
 ## DDD
 - `lib/domain`：实体、值规则、分类迁移、仓储接口。

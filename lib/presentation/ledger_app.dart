@@ -156,6 +156,13 @@ class _HomeState extends State<Home> {
   Future<void> openReleases()async=>action(AppUpdater.openReleases);
   Future<void> checkUpdate() async => action(()async {
     final manifest=await AppUpdater.check();
+    if(manifest==null){
+      // No anonymous distribution endpoint yet. Use the authenticated system
+      // browser, not a Worker, account token, or a false "no stable version".
+      await AppUpdater.openReleases();
+      notice('已打开全部版本发布页（含测试版），可登录 GitHub 下载');
+      return;
+    }
     if(!manifest.newerThan(await AppUpdater.installedCode())){notice('当前已是最新版本');return;}
     if(!mounted)return;
     final ok=await confirm('发现新版本 ${manifest.version}',

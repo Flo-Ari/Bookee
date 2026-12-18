@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create deterministic platform shell, then overlay the project's native installer."""
 from pathlib import Path
-import shutil, subprocess, tempfile, re
+import shutil, subprocess, tempfile, re, json
 root=Path(__file__).resolve().parents[1]
 if not shutil.which('flutter'):
     raise SystemExit('Flutter SDK not found on PATH')
@@ -12,6 +12,18 @@ with tempfile.TemporaryDirectory() as parent:
         target=root/platform
         if not target.exists():
             shutil.copytree(temp/platform,target)
+# Public branding only. Keep the package identifier and SQLite path stable.
+web_manifest=root/'web/manifest.json'
+web_metadata=json.loads(web_manifest.read_text(encoding='utf-8'))
+web_metadata.update(name='步齐记账',short_name='bookee',description='离线个人记账')
+web_manifest.write_text(json.dumps(web_metadata,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+web_index=root/'web/index.html'
+html=web_index.read_text(encoding='utf-8')
+html=re.sub(r'<title>[^<]*</title>','<title>步齐记账 · bookee</title>',html)
+html=re.sub(r'(<meta[^>]*name="apple-mobile-web-app-title"[^>]*content=")[^"]*(")',r'\g<1>步齐记账\2',html)
+html=re.sub(r'(<meta[^>]*name="description"[^>]*content=")[^"]*(")',r'\g<1>离线个人记账\2',html)
+web_index.write_text(html,encoding='utf-8')
+
 manifest=root/'android/app/src/main/AndroidManifest.xml'
 # Always replace the actual manifest label, including a generated or previously
 # customized label. An activity label can override the application on launchers.

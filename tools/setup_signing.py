@@ -48,7 +48,7 @@ def main():
             run('keytool','-genkeypair','-storetype','JKS','-keystore',str(KEY),
                 '-storepass:env','POCKET_LEDGER_KEY_PASSWORD','-keypass:env','POCKET_LEDGER_KEY_PASSWORD',
                 '-alias',alias,'-keyalg','RSA','-keysize','4096','-validity','10000',
-                '-dname','CN=Pocket Ledger, O=Private App',env=env)
+                '-dname','CN=bookee, O=Private App',env=env)
             if os.name!='nt': KEY.chmod(0o600)
             fd=os.open(META,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,'w',encoding='utf-8') as f:

@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:pocket_ledger/infrastructure/update_manifest.dart';
 
-/// Public APK-only distribution; no device credentials or Worker.
+/// The public distribution repo contains APKs and update metadata only.
+/// A private repo is never accessed with an embedded token. Its authenticated
+/// browser release page is the fallback when anonymous distribution is absent.
 class GithubUpdate {
   static const repo='Flo-Ari/Bookee-Releases';
   static const releasesPage='https://github.com/Flo-Ari/Pocket-Ledger/releases';
@@ -21,7 +24,7 @@ class GithubUpdate {
       if(url.host!='api.github.com'||url.scheme!='https')throw StateError('不安全的 GitHub API 地址');
       req.headers['X-GitHub-Api-Version']='2022-11-28';
     }
-    return client.send(req).timeout(const Duration(seconds:30));
+    return client.send(req).timeout(const Duration(seconds:15));
   }
 
   Future<http.StreamedResponse> asset(String tag,String name) async{
@@ -47,43 +50,60 @@ class GithubUpdate {
     throw StateError('GitHub 下载重定向次数过多');
   }
 
-  Future<Map<String,dynamic>> _json(http.StreamedResponse response,int limit)async{
+  Future<Object?> _json(http.StreamedResponse response,int limit)async{
     if(response.statusCode!=200){
       await response.stream.drain<void>().timeout(const Duration(seconds:15));
-      if(response.statusCode==404)throw StateError('尚无公开正式签名版本，请在发布页登录 GitHub 查看测试版');
-      if(response.statusCode==401||response.statusCode==403)throw StateError('GitHub 暂时限制访问，请稍后重试');
-      throw StateError('检查 GitHub 更新失败（HTTP ${response.statusCode}）');
+      throw StateError('GitHub 更新请求失败（HTTP ${response.statusCode}）');
     }
     if((response.contentLength??0)>limit)throw const FormatException('更新元数据太大');
     final result=BytesBuilder(copy:false);
-    await for(final chunk in response.stream.timeout(const Duration(seconds:25))){
+    await for(final chunk in response.stream.timeout(const Duration(seconds:15))){
       if(result.length+chunk.length>limit)throw const FormatException('更新元数据太大');
       result.add(chunk);
     }
-    final json=jsonDecode(utf8.decode(result.takeBytes()));
-    if(json is! Map<String,dynamic>)throw const FormatException('无效的 GitHub 更新数据');
-    return json;
+    return jsonDecode(utf8.decode(result.takeBytes()));
   }
 
-  Future<(UpdateManifest,int)> latest() async{
-    final release=await _json(await _get(Uri.https('api.github.com','/repos/$repo/releases/latest'),
-      'application/vnd.github+json'),1024*1024);
-    if(release['draft']!=false||release['prerelease']!=false)throw StateError('没有可用的正式签名版本');
-    final assets=release['assets'];
-    if(assets is! List)throw const FormatException('更新资产列表无效');
-    Map<String,dynamic> find(String name){
-      final matches=assets.whereType<Map<String,dynamic>>().where((a)=>a['name']==name).toList();
-      if(matches.length!=1)throw StateError('正式版本缺少 $name');
-      final a=matches.single;
-      if(a['id'] is! int||(a['id'] as int)<=0||a['size'] is! int||(a['size'] as int)<=0)throw const FormatException('更新资产信息无效');
-      return a;
+  /// Includes every published release (including alpha/beta/RC). Drafts are
+  /// not releases. VersionCode, rather than GitHub's stable-only /latest or
+  /// release creation date, determines the newest installable package.
+  /// A null result means the authenticated browser route is needed.
+  Future<(UpdateManifest,int)?> latest() async{
+    http.StreamedResponse response;
+    try{
+      response=await _get(Uri.https('api.github.com','/repos/$repo/releases',{'per_page':'20'}),
+        'application/vnd.github+json');
+    }on TimeoutException{return null;}
+    on http.ClientException{return null;}
+    if([401,403,404,429].contains(response.statusCode)||response.statusCode>=500){
+      await response.stream.drain<void>().timeout(const Duration(seconds:15));
+      return null;
     }
-    final meta=find('update.json');
-    if((meta['size'] as int)>32768)throw const FormatException('更新清单太大');
-    final m=UpdateManifest.fromJson(await _json(await asset(release['tag_name'] as String,'update.json'),32768));
-    if(m.tag!=release['tag_name'])throw const FormatException('版本标记不一致');
-    final apk=find(m.asset);
-    if(apk['size']!=m.size)throw const FormatException('安装包长度与清单不一致');
-    return (m,apk['id'] as int);
+    final list=await _json(response,2*1024*1024);
+    if(list is! List)throw const FormatException('无效的 GitHub 版本列表');
+    (UpdateManifest,int)? best;
+    for(final release in list.whereType<Map<String,dynamic>>()){
+      if(release['draft']!=false)continue;
+      final assets=release['assets'], tag=release['tag_name'];
+      if(assets is! List||tag is! String)continue;
+      Map<String,dynamic>? find(String name){
+        final matches=assets.whereType<Map<String,dynamic>>().where((a)=>a['name']==name).toList();
+        if(matches.length!=1)return null;
+        final a=matches.single;
+        if(a['id'] is! int||(a['id'] as int)<=0||a['size'] is! int||(a['size'] as int)<=0)return null;
+        return a;
+      }
+      final meta=find('update.json');
+      if(meta==null)continue; // legacy/manual packages remain visible in the browser
+      if((meta['size'] as int)>32768)throw const FormatException('更新清单太大');
+      final json=await _json(await asset(tag,'update.json'),32768);
+      if(json is! Map<String,dynamic>)throw const FormatException('无效的更新清单');
+      final m=UpdateManifest.fromJson(json);
+      if(m.tag!=tag)throw const FormatException('版本标记不一致');
+      final apk=find(m.asset);
+      if(apk==null||apk['size']!=m.size)throw const FormatException('安装包与清单不一致');
+      if(best==null||m.versionCode>best.$1.versionCode)best=(m,apk['id'] as int);
+    }
+    return best;
   }
 }
