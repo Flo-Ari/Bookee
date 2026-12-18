@@ -7,3 +7,5 @@
 - Maintain stable Android applicationId and signing key. Increment versionCode for signed releases.
 - Git is SHA-1; generate SHA-256 only for release assets, verify SHA-256 and the Android package signature before installation.
 - Changes to schema require tested migrations and backup/restore coverage. Use Apache-2.0 for original code.
+
+- The fixed data contract and migration rules in `docs/data-contract.md` are authoritative. Do not change fields, meanings or storage units without explicit user approval; retain legacy data and require migration regression tests before release.
