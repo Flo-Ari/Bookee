@@ -120,6 +120,7 @@ class _HomeState extends State<Home> {
       FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('确认'))]))??false;
   Future<void> edit([LedgerEntry? initial,DateTime? date]) async {
     if(data==null||busy)return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     if(initial==null)entryCue(EntryCue.open);
     final result=await Navigator.of(context).push<LedgerEntry>(MaterialPageRoute(
       fullscreenDialog:true,builder:(c)=>Editor(data!,LedgerService(widget.db),initial:initial,initialDate:date,feedback:entryCue)));
