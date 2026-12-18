@@ -392,7 +392,7 @@ class _HomeState extends State<Home> {
       trailing:CompactChoice<ThemeMode>(value:widget.mode,values:ThemeMode.values,
         label:(v)=>switch(v){ThemeMode.system=>'跟随系统',ThemeMode.light=>'浅色',ThemeMode.dark=>'深色'},
         icon:(v)=>switch(v){ThemeMode.system=>Icons.brightness_auto,ThemeMode.light=>Icons.light_mode_outlined,ThemeMode.dark=>Icons.dark_mode_outlined},onChange:widget.onTheme)),
-    SwitchListTile(contentPadding:EdgeInsets.zero,secondary:const Icon(Icons.volume_up_outlined),title:const Text('记账音效'),value:soundEnabled,onChanged:(v)=>action(()async{await widget.db.setPreference('entry_sound',v?'on':'off');if(mounted)setState(()=>soundEnabled=v);}),
+    SwitchListTile(contentPadding:EdgeInsets.zero,secondary:const Icon(Icons.volume_up_outlined),title:const Text('记账音效'),value:soundEnabled,onChanged:(v)=>action(()async{await widget.db.setPreference('entry_sound',v?'on':'off');if(mounted)setState(()=>soundEnabled=v);})),
     const SizedBox(height:12),
     const Text('文件迁移',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
     item(Icons.file_upload_outlined,'导出账本',exportWorkbook),

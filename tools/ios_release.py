@@ -41,7 +41,7 @@ def metadata(ipa, version, code, repo):
                 size=size, sha256=sha, minOSVersion=minimum)
     app = dict(name="步齐记账", bundleIdentifier=BUNDLE, developerName="Flo-Ari",
                subtitle="离线个人记账", localizedDescription="本地 SQLite，Excel 迁移和手动云备份。",
-               iconURL=f"{base}/releases/download/{tag}/bookee-icon.png", tintColor="297D70", category="utilities",
+               iconURL=f"https://raw.githubusercontent.com/{repo}/{tag}/branding/bookee-icon.png", tintColor="297D70", category="utilities",
                appPermissions={"entitlements": [], "privacy": []},
                versions=[item], version=version, versionDate=date, versionDescription=item["localizedDescription"],
                downloadURL=url, size=size)

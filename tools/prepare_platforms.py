@@ -35,7 +35,16 @@ def bookee_label(match):
     if re.search(label,tag):
         return re.sub(label,'android:label="步齐记账"',tag)
     return tag.replace('>', ' android:label="步齐记账">',1)
-source,n=re.subn(r'<application\b[^>]*>',bookee_label,source,count=1)
+def application_brand(match):
+    tag=bookee_label(match)
+    for key,value in [('icon','@mipmap/ic_launcher'),('roundIcon','@mipmap/ic_launcher_round')]:
+        attr=rf'android:{key}\s*=\s*(?:"[^"]*"|\'[^\']*\')'
+        if re.search(attr,tag):
+            tag=re.sub(attr,f'android:{key}="{value}"',tag)
+        else:
+            tag=tag.replace('>',f' android:{key}="{value}">',1)
+    return tag
+source,n=re.subn(r'<application\b[^>]*>',application_brand,source,count=1)
 if n!=1:raise SystemExit('Android application manifest not found')
 source=re.sub(r'<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>',bookee_label,source)
 

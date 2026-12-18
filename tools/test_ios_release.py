@@ -22,6 +22,7 @@ class IOSReleaseTest(unittest.TestCase):
             self.assertEqual("cn.personal.ledger.bookee",s["apps"][0]["bundleIdentifier"])
             self.assertEqual(m["size"],s["apps"][0]["versions"][0]["size"])
             self.assertEqual(m["sha256"],s["apps"][0]["versions"][0]["sha256"])
+            self.assertEqual(s["apps"][0]["iconURL"],"https://raw.githubusercontent.com/Flo-Ari/bookee/v0.1.10/branding/bookee-icon.png")
             info["CFBundleSupportedPlatforms"]=["iPhoneSimulator"]
             make()
             with self.assertRaises(ValueError):metadata(path,"0.1.10",13,"Flo-Ari/bookee")

@@ -66,6 +66,7 @@ def apply_android(res):
     # Adaptive foreground is a transparent 4x density asset.
     render(res/"drawable-nodpi/bookee_icon_foreground.png",432,adaptive=True)
     colors=res/"values/bookee_icon_colors.xml"
+    colors.parent.mkdir(parents=True,exist_ok=True)
     colors.write_text('<resources><color name="bookee_icon_background">#DEEBE4</color></resources>\n')
     folder=res/"mipmap-anydpi-v26"
     folder.mkdir(parents=True,exist_ok=True)
@@ -83,4 +84,4 @@ def apply_web(web):
     render(web/"favicon.png",32)
 
 if __name__=="__main__":
-    render(ROOT/"assets/bookee-icon.png",512)
+    render(ROOT/"branding/bookee-icon.png",512)

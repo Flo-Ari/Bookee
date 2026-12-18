@@ -45,7 +45,7 @@ def prepare():
             continue
         size = int(float(item["size"].split("x")[0]) * float(item.get("scale", "1x").rstrip("x")))
         subprocess.run(["sips", "-z", str(size), str(size),
-                        str(ROOT / "assets/bookee-icon.png"), "--out", str(icons / name)], check=True, stdout=subprocess.DEVNULL)
+                        str(ROOT / "branding/bookee-icon.png"), "--out", str(icons / name)], check=True, stdout=subprocess.DEVNULL)
     print("Prepared iOS runner:", BUNDLE)
 
 if __name__ == "__main__":
