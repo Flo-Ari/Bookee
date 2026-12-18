@@ -23,3 +23,6 @@ private/
 web/
 __pycache__/
 *.pyc
+ios/
+*.ipa
+*.mobileprovision

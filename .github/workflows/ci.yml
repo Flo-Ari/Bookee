@@ -30,7 +30,7 @@ jobs:
       - name: Browser interaction smoke test
         run: flutter test --platform chrome --reporter expanded test/ledger_widget_test.dart
       - run: node --test cloud/worker.test.js
-      - run: python3 tools/test_verify_apk_signer.py
+      - run: python3 -m unittest discover -s tools -p 'test_*.py'
       - run: |
           flutter build web --release --base-href /
           cp tools/serve_preview.py build/web/打开预览.py
@@ -52,10 +52,40 @@ jobs:
         with:
           name: android-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+          cache: true
+      - run: python3 tools/prepare_ios.py
+      - run: flutter pub get
+      - name: Build unsigned iPhone application
+        run: flutter build ios --release --no-codesign
+      - name: Validate and package device IPA for SideStore
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -d "$app"
+          xcrun lipo -archs "$app/Runner" | grep -w arm64
+          xcrun vtool -show-build "$app/Runner" | grep -E 'platform IOS[[:space:]]*$'
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" release-ios
+          ditto "$app" "$RUNNER_TEMP/ipa/Payload/Runner.app"
+          ditto -c -k --norsrc --keepParent "$RUNNER_TEMP/ipa/Payload" "$PWD/release-ios/bookee.ipa"
+          python3 tools/ios_release.py --ipa release-ios/bookee.ipa --out release-ios --repo "$GITHUB_REPOSITORY"
+          cp assets/bookee-icon.png release-ios/bookee-icon.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-sidestore
+          path: release-ios/
+          if-no-files-found: error
   publish-signed:
     # Release assets use the same repository and permanent signing.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: verify
+    needs: [verify, build-ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -125,6 +155,11 @@ jobs:
           values={'storeFile':os.environ['STORE_FILE'],'storePassword':os.environ['STORE_PASSWORD'],'keyAlias':os.environ['KEY_ALIAS'],'keyPassword':os.environ['KEY_PASSWORD']}
           Path('android/key.properties').write_text('\n'.join(f'{k}={prop(v)}' for k,v in values.items())+'\n')
           PYCODE
+      - uses: actions/download-artifact@v4
+        if: steps.publication.outputs.ready == 'true'
+        with:
+          name: ios-sidestore
+          path: release
       - name: Build, verify signer and release manifest
         if: steps.publication.outputs.ready == 'true'
         env:
@@ -161,7 +196,8 @@ jobs:
               sys.exit('Version code must strictly increase from the previous permanent release')
           PYCODE
           fi
-          (cd release && sha256sum bookee.apk > SHA256SUMS)
+          python3 tools/ios_release.py --ipa release/bookee.ipa --out release --repo "$GITHUB_REPOSITORY"
+          (cd release && sha256sum bookee.apk bookee.ipa > SHA256SUMS)
       - name: Publish signed GitHub Release
         if: steps.publication.outputs.ready == 'true'
         env:
@@ -170,7 +206,7 @@ jobs:
         run: |
           set -euo pipefail
           # No real workbook or credentials are included in any release assets.
-          gh release create "$TAG" release/bookee.apk release/update.json release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "bookee $TAG" --notes "Android 安装包，支持应用内更新。若已安装版本签名不同，请先导出并验证账本备份。"
+          gh release create "$TAG" release/bookee.apk release/update.json release/bookee.ipa release/ios-update.json release/sidestore.json release/bookee-icon.png release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "bookee $TAG" --notes "Android 已签名 APK；iOS 为待 SideStore 本机免费签名的 IPA。保留原应用覆盖更新，建议先备份。"
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/ledger.jks" android/key.properties

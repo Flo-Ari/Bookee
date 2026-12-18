@@ -34,3 +34,7 @@ Cloudflare 仅用于私有备份：配置 R2 私有 bucket、独立 BACKUP_TOKEN
 - 其他页的资产与负债总额手动维护、净资产自动计算；本机存储并随 XLSX v5/手动云备份迁移；导入旧版账本时保留已有资产。
 
 - 月预算与年预算独立设置，年预算随 XLSX v5 和手动云备份迁移，旧文件恢复保留本机年预算。
+
+### iPhone
+参见 [iOS 安装与续签](docs/IOS.md)。使用 GitHub Release 的 IPA 经 SideStore 本机免费签名，
+或在 SideStore 添加发行软件源。首次安装需要 Mac/电脑；后续通过手机续签。

@@ -11,6 +11,7 @@ import '../domain/asset_totals.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_selector/file_selector.dart' as selector;
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:bookee/infrastructure/database.dart';
 import 'package:bookee/domain/ledger_store.dart';
 import 'package:bookee/domain/models.dart';
@@ -124,11 +125,15 @@ class _HomeState extends State<Home> {
       await action(()async{await widget.db.remove(e.id);await _load();notice('已删除');});
     }
   }
+  Rect? get shareOrigin {
+    final box=context.findRenderObject();
+    return box is RenderBox&&box.hasSize?box.localToGlobal(Offset.zero)&box.size:null;
+  }
   Future<void> exportWorkbook() async => action(()async {
     final bytes=LedgerWorkbook.encode(data!);
     final name='账本_${DateTime.now().millisecondsSinceEpoch}.xlsx';
     await Share.shareXFiles([XFile.fromData(bytes,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name:name)],
-      fileNameOverrides:[name],text:'步齐记账 Excel 备份');
+      fileNameOverrides:[name],text:'步齐记账 Excel 备份',sharePositionOrigin:shareOrigin);
   });
   Future<void> restore(Uint8List bytes) async {
     final s=LedgerWorkbook.decode(bytes);
@@ -141,7 +146,7 @@ class _HomeState extends State<Home> {
   }
   Future<void> importWorkbook() async=>action(()async{
     final picked=await selector.openFile(acceptedTypeGroups:const [selector.XTypeGroup(
-      label:'Excel',extensions:['xlsx'],mimeTypes:['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])]);
+      label:'Excel',extensions:['xlsx'],uniformTypeIdentifiers:['org.openxmlformats.spreadsheetml.sheet'],mimeTypes:['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])]);
     if(picked==null)return;
     await restore(await picked.readAsBytes());
   });
@@ -169,7 +174,12 @@ class _HomeState extends State<Home> {
     await action(()async{
       final bytes=LedgerWorkbook.encode(data!);
       if(cloudProvider=='Cloudflare'){await CloudBackup.upload(bytes);notice('云端备份成功');}
-      else {
+      else if(AppUpdater.isIOS){
+        final name='bookee_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+        final result=await Share.shareXFiles([XFile.fromData(bytes,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name:name)],
+          fileNameOverrides:[name],sharePositionOrigin:shareOrigin);
+        if(result.status==ShareResultStatus.success)notice('已提交分享，请在所选云盘确认备份文件');
+      }else {
         final saved=await const MethodChannel('pocket_ledger/installer').invokeMethod<bool>('saveWorkbook',
           {'bytes':bytes,'name':'bookee_${DateTime.now().millisecondsSinceEpoch}.xlsx'});
         if(saved==true)notice('已保存备份');
@@ -185,13 +195,14 @@ class _HomeState extends State<Home> {
     if(!manifest.newerThan(await AppUpdater.installedCode())){notice('当前已是最新版本');return;}
     if(!mounted)return;
     final ok=await confirm('发现新版本 ${manifest.version}',
-      '${manifest.tag} · ${(manifest.size/1024/1024).toStringAsFixed(1)} MB\n下载后验证 SHA-256 和应用签名。建议先备份。');
+      '${manifest.tag} · ${(manifest.size/1024/1024).toStringAsFixed(1)} MB\n下载后验证 SHA-256。建议先备份。\n${AppUpdater.isIOS?'选择 SideStore 安装，或保存到文件后在 SideStore 导入续签。':'Android 将验证应用签名。'}');
     if(!ok)return;
-    final status=await AppUpdater.downloadAndInstall(manifest,onProgress:(value){
+    final status=await AppUpdater.downloadAndInstall(manifest,shareOrigin:shareOrigin,onProgress:(value){
       if(mounted)setState(()=>updateProgress=value);
     });
     if(status=='permission_required'){notice('请允许本应用安装未知应用，然后返回重新检查更新');}
     else if(status=='installer_opened'){notice('已打开 Android 安装确认页面');}
+    else if(status=='ios_shared'){notice('请在 SideStore 完成安装；不要卸载旧版');}
   });
   double? updateProgress;
 
@@ -340,6 +351,35 @@ class _HomeState extends State<Home> {
     ]);
   }
 
+  static const iosSource='https://github.com/Flo-Ari/bookee/releases/latest/download/sidestore.json';
+  Future<void> openIOSLink(Uri uri)async{
+    try {
+      if(!await launchUrl(uri,mode:LaunchMode.externalApplication))notice('未能打开，请手动打开对应应用');
+    }catch(_){notice('未能打开，请手动打开对应应用');}
+  }
+  Future<void> renewalGuide()async{
+    await showDialog<void>(context:context,builder:(dialog)=>AlertDialog(
+      title:const Text('续签与更新'),
+      content:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+        const Text('每日自动续签',style:TextStyle(fontWeight:FontWeight.w700)),
+        const SizedBox(height:6),
+        const Text('快捷指令 → 自动化 → 每天固定时间，选立即运行。连接 LocalDevVPN、等待 5 秒、执行 SideStore 的 Refresh All Apps。建议先在 Wi-Fi 环境手动测试。'),
+        const SizedBox(height:12),
+        const Text('失败提醒',style:TextStyle(fontWeight:FontWeight.w700)),
+        const SizedBox(height:6),
+        const Text('开启快捷指令与 SideStore 通知。续签动作后添加成功通知，并设置独立的每日检查提醒；如果没有成功通知，到 SideStore 查看剩余天数。失败时检查 Wi-Fi、VPN 后手动刷新全部。SideStore 若已过期，用电脑重新安装，不要删除账本。'),
+        const SizedBox(height:12),
+        const Text('bookee 无法直接读取签名有效期或替其他应用续签。请以 SideStore 显示的状态为准。',style:TextStyle(fontSize:12)),
+        const SizedBox(height:8),
+        TextButton.icon(onPressed:()=>openIOSLink(Uri.parse('shortcuts://')),icon:const Icon(Icons.auto_awesome_outlined),label:const Text('打开快捷指令')),
+        TextButton.icon(onPressed:()async{
+          await Clipboard.setData(const ClipboardData(text:iosSource));
+          notice('已复制软件源，可在 SideStore 的 Sources 中添加');
+        },icon:const Icon(Icons.copy),label:const Text('复制 bookee 软件源')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('关闭'))]));
+  }
+
   Widget settings()=>ListView(padding:const EdgeInsets.fromLTRB(18,10,18,30),children:[
     const Text('外观',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
     ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.brightness_6_outlined),title:const Text('主题'),
@@ -358,6 +398,7 @@ class _HomeState extends State<Home> {
       const SizedBox(height:16),
       FutureBuilder<String>(future:AppUpdater.installedVersion(),builder:(c,s)=>Text('应用版本 ${s.data??''}',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
       item(Icons.system_update_alt,'检查更新',checkUpdate),
+      if(AppUpdater.isIOS)item(Icons.autorenew,'续签与更新',renewalGuide),
     ],
     if(busy) LinearProgressIndicator(value:updateProgress),
   ]);

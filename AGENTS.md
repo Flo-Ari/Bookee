@@ -11,3 +11,5 @@
 - The fixed data contract and migration rules in `docs/data-contract.md` are authoritative. Do not change fields, meanings or storage units without explicit user approval; retain legacy data and require migration regression tests before release.
 
 - Publish only version-numbered releases (no test/stable labels), with APK and verification metadata. Keep only the latest three version tags and associated release assets; do not purge source commits or ledger data.
+
+- iOS: generate platform with tools/prepare_ios.py; preserve bundle ID cn.personal.ledger.bookee. Release only device IPA without embedded user provisioning; SideStore owns personal signing. Never collect Apple credentials or pairing files. iOS update manifest and source are distinct from Android.

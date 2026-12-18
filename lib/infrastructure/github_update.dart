@@ -40,7 +40,7 @@ class GithubUpdate {
       await response.stream.drain<void>().timeout(const Duration(seconds:15));
       if(location==null)throw StateError('GitHub 下载链接缺失');
       uri=uri.resolve(location);
-      if(!trustedRedirect(uri))throw StateError('拒绝不可信的 APK 下载地址');
+      if(!trustedRedirect(uri))throw StateError('拒绝不可信的 安装包下载地址');
       response=await _get(uri,'application/octet-stream',auth:false);
     }
     await response.stream.drain<void>().timeout(const Duration(seconds:15));
@@ -66,7 +66,7 @@ class GithubUpdate {
   /// release creation date, determines the newest installable package.
   /// Null means the repository has no published update manifest. Network and
   /// permission errors are reported separately, without opening a browser.
-  Future<(UpdateManifest,int)?> latest() async{
+  Future<(UpdateManifest,int)?> latest({bool ios=false}) async{
     final response=await _get(Uri.https('api.github.com','/repos/$repo/releases',{'per_page':'100'}),
       'application/vnd.github+json');
     if([401,403,404,429].contains(response.statusCode)||response.statusCode>=500){
@@ -87,16 +87,17 @@ class GithubUpdate {
         if(a['id'] is! int||(a['id'] as int)<=0||a['size'] is! int||(a['size'] as int)<=0)return null;
         return a;
       }
-      final meta=find('update.json');
+      final manifestAsset=ios?'ios-update.json':'update.json';
+      final meta=find(manifestAsset);
       if(meta==null)continue; // unsigned legacy QA packages are not installable updates
       if((meta['size'] as int)>32768)throw const FormatException('更新清单太大');
-      final json=await _json(await asset(tag,'update.json'),32768);
+      final json=await _json(await asset(tag,manifestAsset),32768);
       if(json is! Map<String,dynamic>)throw const FormatException('无效的更新清单');
-      final m=UpdateManifest.fromJson(json);
+      final m=UpdateManifest.fromJson(json,ios:ios);
       if(m.tag!=tag)throw const FormatException('版本标记不一致');
-      final apk=find(m.asset);
-      if(apk==null||apk['size']!=m.size)throw const FormatException('安装包与清单不一致');
-      if(best==null||m.versionCode>best.$1.versionCode)best=(m,apk['id'] as int);
+      final package=find(m.asset);
+      if(package==null||package['size']!=m.size)throw const FormatException('安装包与清单不一致');
+      if(best==null||m.versionCode>best.$1.versionCode)best=(m,package['id'] as int);
     }
     return best;
   }

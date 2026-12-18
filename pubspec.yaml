@@ -1,7 +1,7 @@
 name: bookee
 description: 离线个人记账，Excel 迁移和可选手动云备份。
 publish_to: none
-version: 0.1.9+12
+version: 0.1.10+13
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
@@ -19,6 +19,7 @@ dependencies:
   crypto: ^3.0.6
   package_info_plus: ^8.1.3
   flutter_secure_storage: ^9.2.4
+  url_launcher: ^6.3.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

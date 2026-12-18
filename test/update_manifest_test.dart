@@ -5,6 +5,12 @@ void main(){
   test('accept only higher version code',(){
     final m=UpdateManifest.fromJson(payload);expect(m.newerThan(1),true);expect(m.newerThan(2),false);
   });
+  test('iOS manifest cannot be installed as APK and vice versa',(){
+    final ipa={...payload,'asset':'bookee.ipa'};
+    expect(UpdateManifest.fromJson(ipa,ios:true).asset,'bookee.ipa');
+    expect(()=>UpdateManifest.fromJson(ipa),throwsFormatException);
+    expect(()=>UpdateManifest.fromJson(payload,ios:true),throwsFormatException);
+  });
   test('reject wrong hash, unsafe filename, and excessive downloads',(){
     expect(()=>UpdateManifest.fromJson({...payload,'sha256':'bad'}),throwsFormatException);
     expect(()=>UpdateManifest.fromJson({...payload,'asset':'../foo.apk'}),throwsFormatException);

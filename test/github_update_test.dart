@@ -38,6 +38,21 @@ void main(){
     expect(result?.$1.tag,'v0.1.3-alpha.1');
     expect(result?.$1.versionCode,6);
   });
+  test('iOS uses its own manifest and ignores Android-only releases',()async{
+    final client=MockClient((request)async{
+      if(request.url.host=='api.github.com')return http.Response(jsonEncode([
+        release('v0.1.9'),
+        {'tag_name':'v0.1.10','draft':false,'assets':[
+          {'name':'ios-update.json','id':3,'size':200},
+          {'name':'bookee.ipa','id':4,'size':100},
+        ]},
+      ]),200);
+      expect(request.url.path.endsWith('/ios-update.json'),true);
+      return http.Response(jsonEncode({...manifest('v0.1.10',13),'asset':'bookee.ipa'}),200);
+    });
+    final result=await GithubUpdate(client).latest(ios:true);
+    expect(result?.$1.asset,'bookee.ipa');expect(result?.$1.versionCode,13);
+  });
   test('unavailable distribution reports an error, without opening a browser',()async{
     for(final status in [401,403,404,429,503]){
       await expectLater(GithubUpdate(MockClient((_)async=>http.Response('',status))).latest(),throwsStateError);
