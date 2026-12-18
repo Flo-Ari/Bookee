@@ -76,7 +76,8 @@ class CompactChoice<T> extends StatelessWidget {
   final String Function(T) label;
   final IconData? Function(T)? icon;
   final ValueChanged<T> onChange;
-  const CompactChoice({super.key,required this.value,required this.values,required this.label,required this.onChange,this.icon});
+  final double maxMenuHeight;
+  const CompactChoice({super.key,required this.value,required this.values,required this.label,required this.onChange,this.icon,this.maxMenuHeight=320});
   @override Widget build(BuildContext context)=>Builder(builder:(anchor)=>OutlinedButton(
     onPressed:()async{
       final box=anchor.findRenderObject() as RenderBox;
@@ -100,11 +101,16 @@ class CompactChoice<T> extends StatelessWidget {
         final height=max(44.0,painter.height+12);painter.dispose();return height;
       }
       final height=values.fold<double>(8,(h,v)=>h+itemHeight(v));
+      final padding=MediaQuery.paddingOf(anchor);
+      final below=overlay.size.height-p.dy-padding.bottom-12;
+      final above=p.dy-box.size.height-6-padding.top-12;
+      final room=below>=min(height,120.0)?below:max(below,above);
+      final cap=min(maxMenuHeight,max(48.0,room));
       final left=(p.dx+(box.size.width-width)/2).clamp(12.0,max(12.0,overlay.size.width-width-12)).toDouble();
       final picked=await showMenu<T>(context:anchor,
         position:RelativeRect.fromLTRB(left,p.dy,overlay.size.width-left-width,overlay.size.height-p.dy),
         menuPadding:const EdgeInsets.symmetric(vertical:4),
-        constraints:BoxConstraints(minWidth:width,maxWidth:width,maxHeight:min(height,max(56.0,overlay.size.height-32))),
+        constraints:BoxConstraints(minWidth:width,maxWidth:width,maxHeight:min(height,cap)),
         items:[
           for(final v in values)PopupMenuItem<T>(value:v,height:itemHeight(v),padding:const EdgeInsets.symmetric(horizontal:12),
             child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[

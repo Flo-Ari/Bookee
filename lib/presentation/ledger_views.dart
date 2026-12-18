@@ -72,7 +72,7 @@ class _RecordsPaneState extends State<RecordsPane>{
         selected:{type},showSelectedIcon:false,onSelectionChanged:(v)=>setState((){type=v.first;category='';})),
       const SizedBox(height:10),
       Row(children:[
-        Expanded(child:CompactChoice<String>(value:category,values:['',...categories],label:(v)=>v.isEmpty?'全部分类':v,
+        Expanded(child:CompactChoice<String>(key:const ValueKey('records-category-filter'),maxMenuHeight:264,value:category,values:['',...categories],label:(v)=>v.isEmpty?'全部分类':v,
           icon:(v)=>v.isEmpty?Icons.category_outlined:iconFor(v,s.icon(type.isEmpty?'expense':type,v)),
           onChange:(v)=>setState(()=>category=v))),
         const SizedBox(width:10),
@@ -129,13 +129,9 @@ class _OtherPaneState extends State<OtherPane>{
     final key=monthKey(month);
     final budgets=widget.data.budgets.where((b)=>b.month==key).toList()..sort((a,b)=>a.category.compareTo(b.category));
     final hasOverall=budgets.any((b)=>b.category.isEmpty);
-    final monthly=filterEntries(widget.data.entries,month:key);
     return ListView(padding:const EdgeInsets.fromLTRB(18,8,18,24),children:[
       MonthNavigator(month,(d)=>setState(()=>month=d)),
-      FlowSummary(cashFlow(monthly)),
       const SizedBox(height:10),
-      Text('本月支出预算',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
-      const SizedBox(height:6),
       if(!hasOverall)Card(elevation:0,color:Theme.of(context).colorScheme.surfaceContainerLow,child:ListTile(title:const Text('尚未设置总预算'),subtitle:const Text('设定本月可支出的金额'),trailing:const Icon(Icons.add_circle_outline),onTap:()=>edit(overall:true))),
       for(final b in budgets.where((b)=>b.category.isEmpty))BudgetCard(b,spent:budgetSpent(widget.data,b),onEdit:()=>edit(budget:b,overall:true),onDelete:()=>widget.onDelete(b)),
       const SizedBox(height:10),
@@ -195,11 +191,18 @@ class BudgetCard extends StatelessWidget {
         IconButton(tooltip:'编辑预算',onPressed:onEdit,icon:const Icon(Icons.edit_outlined,size:19)),
         IconButton(tooltip:'删除预算',onPressed:onDelete,icon:const Icon(Icons.delete_outline,size:19)),
       ]),
+      if(budget.category.isEmpty)...[
+        Text(remaining<0?'超支 ¥${money(-remaining)}':'剩余 ¥${money(remaining)}',key:const ValueKey('overall-budget-difference'),
+          style:TextStyle(color:color,fontSize:23,fontWeight:FontWeight.w700)),
+        const SizedBox(height:8),
+      ],
       Text('已用 ¥${money(spent)} / ¥${money(budget.cents)}',style:const TextStyle()),
       const SizedBox(height:9),
       ClipRRect(borderRadius:BorderRadius.circular(5),child:LinearProgressIndicator(minHeight:8,value:(spent/budget.cents).clamp(0.0,1.0).toDouble(),color:color,backgroundColor:Theme.of(context).colorScheme.surfaceContainerHighest)),
-      const SizedBox(height:8),
-      Text(remaining<0?'超支 ¥${money(-remaining)}':'剩余 ¥${money(remaining)}',style:TextStyle(color:color,fontWeight:FontWeight.w700)),
+      if(budget.category.isNotEmpty)...[
+        const SizedBox(height:8),
+        Text(remaining<0?'超支 ¥${money(-remaining)}':'剩余 ¥${money(remaining)}',style:TextStyle(color:color,fontWeight:FontWeight.w700)),
+      ],
     ])));
   }
 }

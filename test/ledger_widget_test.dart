@@ -12,6 +12,11 @@ void main() {
     await tester.pumpWidget(LedgerApp(store));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('annual-balance')), findsNothing);
+    expect(find.byType(AppBar),findsNothing);
+    expect(find.byTooltip('回到今天'),findsNothing);
+    final app=tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.theme!.colorScheme.surface,Colors.white);
+    expect(app.darkTheme!.colorScheme.surface,Colors.black);
     expect(find.text('月账单'), findsOneWidget);
     expect(find.text('暂无账单'), findsOneWidget);
     expect(find.text('日历'), findsNothing);
@@ -67,6 +72,41 @@ void main() {
     expect(find.text('剩余 ¥87.70'),findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });
+  testWidgets('annual card changes year independently and detail menu scrolls within a compact height',(tester) async {
+    await tester.binding.setSurfaceSize(const Size(420,900));
+    final store=LedgerDatabase(seedTransactions:false);
+    await store.open();
+    final now=DateTime.now(),last=DateTime(DateTime.now().year-1,6,1);
+    await store.save(LedgerEntry(id:'prior-income',type:'income',category:'工资',note:'',date:dateKey(last),cents:10000));
+    await store.save(LedgerEntry(id:'prior-expense',type:'expense',category:'餐饮',note:'',date:dateKey(last),cents:3000));
+    for(var i=0;i<25;i++){
+      await store.save(LedgerEntry(id:'cat-$i',type:'expense',category:'分类$i',note:'',date:dateKey(now),cents:100));
+    }
+    await tester.pumpWidget(LedgerApp(store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('年账单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('annual-card-year')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>,'${last.year}年'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('annual-balance'))).data,'¥70.00');
+    expect(find.byKey(ValueKey('bill-年-${now.year}-01-01')),findsOneWidget);
+    expect(find.byKey(ValueKey('bill-年-${last.year}-01-01')),findsOneWidget);
+    await tester.tap(find.text('明细').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBar),findsNothing);
+    await tester.tap(find.byKey(const ValueKey('records-category-filter')));
+    await tester.pumpAndSettle();
+    final item=find.widgetWithText(PopupMenuItem<String>,'全部分类');
+    final viewport=find.ancestor(of:item,matching:find.byType(Scrollable)).first;
+    expect(tester.getSize(viewport).height,lessThanOrEqualTo(264));
+    await tester.scrollUntilVisible(find.widgetWithText(PopupMenuItem<String>,'分类24'),120,scrollable:viewport);
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>,'分类24'));
+    await tester.pumpAndSettle();
+    expect(find.text('账单 · 1 笔'),findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+  });
   testWidgets('other tab asset management records balances and computes net assets', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420,900));
     final store=LedgerDatabase(seedTransactions:false);
@@ -76,6 +116,9 @@ void main() {
     await tester.tap(find.text('其他').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('asset-净资产')),findsOneWidget);
+    expect(find.byType(AppBar),findsNothing);
+    expect(find.text('收入'),findsNothing);
+    expect(find.text('结余'),findsNothing);
     await tester.tap(find.text('管理').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('asset-input')),'2000.50');

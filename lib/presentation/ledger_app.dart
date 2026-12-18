@@ -42,8 +42,23 @@ class _LedgerAppState extends State<LedgerApp>{
   ThemeMode mode=ThemeMode.system;
   @override void initState(){super.initState();widget.db.preference('theme').then((v){if(mounted)setState(()=>mode=ThemeMode.values.firstWhere((m)=>m.name==v,orElse:()=>ThemeMode.system));});}
   ThemeData theme(Brightness brightness){
-    final scheme=ColorScheme.fromSeed(seedColor:const Color(0xFF80A69A),brightness:brightness);
+    final dark=brightness==Brightness.dark;
+    final scheme=ColorScheme.fromSeed(seedColor:const Color(0xFF80A69A),brightness:brightness).copyWith(
+      surface:dark?Colors.black:Colors.white,
+      surfaceDim:dark?Colors.black:const Color(0xFFF3F3F3),
+      surfaceBright:dark?const Color(0xFF202020):Colors.white,
+      surfaceContainerLowest:dark?Colors.black:Colors.white,
+      surfaceContainerLow:dark?const Color(0xFF121212):const Color(0xFFF7F7F7),
+      surfaceContainer:dark?const Color(0xFF181818):const Color(0xFFF3F3F3),
+      surfaceContainerHigh:dark?const Color(0xFF202020):const Color(0xFFEEEEEE),
+      surfaceContainerHighest:dark?const Color(0xFF292929):const Color(0xFFE8E8E8),
+      onSurface:dark?const Color(0xFFF5F5F5):const Color(0xFF202020),
+      onSurfaceVariant:dark?const Color(0xFFBDBDBD):const Color(0xFF606060),
+      outline:dark?const Color(0xFF777777):const Color(0xFF898989),
+      outlineVariant:dark?const Color(0xFF363636):const Color(0xFFDDDDDD),
+    );
     return ThemeData(useMaterial3:true,colorScheme:scheme,scaffoldBackgroundColor:scheme.surface,
+      navigationBarTheme:NavigationBarThemeData(backgroundColor:scheme.surface,indicatorColor:scheme.primaryContainer),
       appBarTheme:AppBarTheme(backgroundColor:scheme.surface,foregroundColor:scheme.onSurface,elevation:0),
       inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:scheme.surfaceContainerLow,
         border:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide.none)));
@@ -74,7 +89,7 @@ class _HomeState extends State<Home> {
   bool showDistribution=false;
   String billMode='month';
   int monthBillYear=DateTime.now().year;
-  int? yearFrom,yearTo;
+  int annualBillYear=DateTime.now().year;
   LedgerPeriod period=LedgerPeriod('年',DateTime.now());
   String type='expense';
   bool busy=false;
@@ -181,10 +196,13 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar:AppBar(title:Text(kIsWeb?'步齐记账 · 预览':['步齐记账','账单明细','其他','数据与备份'][page],style:const TextStyle(fontWeight:FontWeight.w700)),
-        actions:[if(page==0) IconButton(tooltip:'回到今天',onPressed:()=>setState((){dailyMonth=DateTime(DateTime.now().year,DateTime.now().month);monthBillYear=DateTime.now().year;yearFrom=null;yearTo=null;period=LedgerPeriod(period.kind,DateTime.now());}),icon:const Icon(Icons.today_outlined))]),
-      body:data==null
+    final dark=Theme.of(context).brightness==Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value:(dark?SystemUiOverlayStyle.light:SystemUiOverlayStyle.dark).copyWith(
+        statusBarColor:Colors.transparent,systemNavigationBarColor:Theme.of(context).colorScheme.surface,
+        systemNavigationBarIconBrightness:dark?Brightness.light:Brightness.dark),
+      child:Scaffold(
+      body:SafeArea(bottom:false,child:data==null
         ? Center(child:error==null?const CircularProgressIndicator():Text('读取失败：$error'))
         : IndexedStack(index:page,children:[
           overview(),
@@ -194,7 +212,7 @@ class _HomeState extends State<Home> {
             onDelete:(b)async{if(await confirm('删除预算？','仅移除预算，不影响账单。'))await action(()async{
               await widget.db.removeBudget(b.month,b.category);await _load();notice('预算已删除');});}),
           settings(),
-        ]),
+        ])),
       floatingActionButton:page<=1&&data!=null?FloatingActionButton.extended(
         onPressed:busy?null:()=>edit(),
         icon:const Icon(Icons.add),label:const Text('记一笔')):null,
@@ -206,7 +224,7 @@ class _HomeState extends State<Home> {
           NavigationDestination(icon:Icon(Icons.widgets_outlined),selectedIcon:Icon(Icons.widgets),label:'其他'),
           NavigationDestination(icon:Icon(Icons.storage_outlined),selectedIcon:Icon(Icons.storage),label:'备份'),
         ]),
-    );
+    ));
   }
 
   Future<void> editAssets() async {
@@ -255,26 +273,13 @@ class _HomeState extends State<Home> {
         BillTable(annual:false,rows:rows,onSelect:openBill),
       ]);
     }
-    final years=billYears(s);
-    if(years.isEmpty)return Column(key:const ValueKey('annual-bills'),children:[
-      BillBalanceCard(scope:'${now.year}年',flow:const CashFlow(0,0),undated:0),
-      BillTable(annual:true,rows:const [],onSelect:openBill),
-    ]);
-    final from=years.contains(yearFrom)?yearFrom!:years.last;
-    final to=years.contains(yearTo)?yearTo!:years.first;
-    final low=min(from,to),high=max(from,to);
-    final rows=yearBills(s,from:low,to:high);
-    final undated=rows.fold<int>(0,(n,r)=>n+undatedExpenseForYear(s,r.period.anchor.year));
+    final year=annualBillYear;
+    final years=<int>{now.year,year,...billYears(s)}.toList()..sort((a,b)=>b.compareTo(a));
     return Column(key:const ValueKey('annual-bills'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Row(mainAxisAlignment:MainAxisAlignment.center,children:[
-        Flexible(child:CompactChoice<int>(value:low,values:years.where((y)=>y<=high).toList(),label:(v)=>'$v年',onChange:(v)=>setState(()=>yearFrom=v))),
-        const Padding(padding:EdgeInsets.symmetric(horizontal:8),child:Text('至')),
-        Flexible(child:CompactChoice<int>(value:high,values:years.where((y)=>y>=low).toList(),label:(v)=>'$v年',onChange:(v)=>setState(()=>yearTo=v))),
-      ]),
-      const SizedBox(height:6),
-      BillBalanceCard(scope:low==high?'${low}年':'期间',flow:sumBillRows(rows),undated:undated),
+      BillBalanceCard(year:year,years:years,onYearChanged:(v)=>setState(()=>annualBillYear=v),
+        flow:cashFlowForPeriod(s,LedgerPeriod('年',DateTime(year))),undated:undatedExpenseForYear(s,year)),
       const SizedBox(height:12),
-      BillTable(annual:true,rows:rows,onSelect:openBill),
+      BillTable(annual:true,rows:yearBills(s),onSelect:openBill),
     ]);
   }
 
