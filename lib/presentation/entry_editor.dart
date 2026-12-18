@@ -5,7 +5,8 @@ class Editor extends StatefulWidget {
   final LedgerService service;
   final LedgerEntry? initial;
   final DateTime? initialDate;
-  const Editor(this.data,this.service,{super.key,this.initial,this.initialDate});
+  final EntryFeedback feedback;
+  const Editor(this.data,this.service,{super.key,this.initial,this.initialDate,this.feedback=silentEntryFeedback});
   @override State<Editor> createState()=>_EditorState();
 }
 
@@ -162,6 +163,7 @@ class _EditorState extends State<Editor>{
   }
 
   void pressAmount(String key){
+    widget.feedback(EntryCue.amount);
     setState((){amount=amount.press(key);error=null;});
   }
 
@@ -177,7 +179,7 @@ class _EditorState extends State<Editor>{
         clipBehavior:Clip.antiAlias,
         child:InkWell(key:feedback?null:ValueKey('choose-category-$c'),onTap:feedback||changing||dragActive?null:(){
           if(editing){custom(c);}
-          else{FocusScope.of(context).unfocus();setState((){category=c;error=null;});}
+          else{widget.feedback(EntryCue.category);FocusScope.of(context).unfocus();setState((){category=c;error=null;});}
         },child:Stack(children:[
           Center(child:Padding(padding:const EdgeInsets.all(5),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
             Icon(iconFor(c,data.icon(type,c)),color:selected?scheme.onPrimaryContainer:scheme.onSurfaceVariant,size:27),
@@ -254,13 +256,13 @@ class _EditorState extends State<Editor>{
         if(error!=null)Text(error!,style:TextStyle(color:scheme.error,fontSize:12)),
         const SizedBox(height:6),
         TextField(key:const ValueKey('entry-note'),controller:note,maxLength:200,maxLines:1,
-          textInputAction:TextInputAction.done,onSubmitted:(_)=>FocusScope.of(context).unfocus(),
+          textInputAction:TextInputAction.done,onTap:()=>widget.feedback(EntryCue.note),onChanged:(_)=>widget.feedback(EntryCue.note),onSubmitted:(_)=>FocusScope.of(context).unfocus(),
           onTapOutside:(_)=>FocusScope.of(context).unfocus(),
           decoration:const InputDecoration(hintText:'备注（选填）',counterText:'',isDense:true,
             contentPadding:EdgeInsets.symmetric(horizontal:12,vertical:12))),
         if(notes.isNotEmpty&&!keyboardOpen)SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,padding:EdgeInsets.zero,children:[
           for(final n in notes)Padding(padding:const EdgeInsets.only(right:6),
-            child:ActionChip(label:Text(n,maxLines:1,overflow:TextOverflow.ellipsis),onPressed:()=>setState(()=>note.text=n))),
+            child:ActionChip(label:Text(n,maxLines:1,overflow:TextOverflow.ellipsis),onPressed:(){widget.feedback(EntryCue.note);setState(()=>note.text=n);})),
         ])),
         const SizedBox(height:4),
         if(!keyboardOpen)keypad(keyHeight,scheme)else

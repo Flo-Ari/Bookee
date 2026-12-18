@@ -3,8 +3,52 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bookee/database_preview.dart';
 import 'package:bookee/main.dart';
 import 'package:bookee/domain/models.dart';
+import 'package:bookee/application/entry_feedback.dart';
 
 void main() {
+  testWidgets('entry cues are distinct; complete only after successful persistence, no success toast',(tester) async {
+    await tester.binding.setSurfaceSize(const Size(420,900));
+    final store=_SoundTestStore();
+    await store.open();
+    final cues=<EntryCue>[];
+    await tester.pumpWidget(LedgerApp(store,feedback:cues.add));
+    await tester.pumpAndSettle();
+    Future<void> openEntry() async {
+      await tester.tap(find.text('记一笔'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('choose-category-餐饮')));
+      await tester.pumpAndSettle();
+    }
+    final done=find.byKey(const ValueKey('amount-key-done'));
+    await openEntry();
+    expect(cues,[EntryCue.open,EntryCue.category]);
+    await tester.tap(done);await tester.pumpAndSettle();
+    expect(cues.contains(EntryCue.complete),false);
+    await tester.tap(find.byKey(const ValueKey('amount-key-1')));await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('entry-note')),'备注');
+    await tester.testTextInput.receiveAction(TextInputAction.done);await tester.pumpAndSettle();
+    expect(cues,containsAllInOrder([EntryCue.open,EntryCue.category,EntryCue.amount,EntryCue.note]));
+    store.fail=true;
+    await tester.tap(done);await tester.pumpAndSettle();
+    expect(cues.contains(EntryCue.complete),false);
+    expect((await store.snapshot()).entries,isEmpty);
+    store.fail=false;
+    await openEntry();
+    await tester.tap(find.byKey(const ValueKey('amount-key-2')));await tester.pump();
+    await tester.tap(done);await tester.pumpAndSettle();
+    expect(cues.where((c)=>c==EntryCue.complete).length,1);
+    expect((await store.snapshot()).entries.single.cents,200);
+    expect(find.text('已保存到本机'),findsNothing);
+    await tester.tap(find.text('备份'));await tester.pumpAndSettle();
+    await tester.tap(find.text('记账音效'));await tester.pumpAndSettle();
+    expect(await store.preference('entry_sound'),'off');
+    final count=cues.length;
+    await tester.tap(find.text('明细'));await tester.pumpAndSettle();
+    await openEntry();
+    expect(cues.length,count);
+    await tester.binding.setSurfaceSize(null);
+  });
+
   testWidgets('preview stats, period switches, manual entry', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420,900));
     final store=LedgerDatabase(seedTransactions:false);
@@ -240,4 +284,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.binding.setSurfaceSize(null);
   });
+}
+
+class _SoundTestStore extends LedgerDatabase {
+  _SoundTestStore():super(seedTransactions:false);
+  bool fail=false;
+  @override Future<void> save(LedgerEntry e) async{
+    if(fail)throw StateError('模拟写入失败');
+    await super.save(e);
+  }
 }

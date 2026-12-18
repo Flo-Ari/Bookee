@@ -2,6 +2,7 @@
 """Create deterministic platform shell, then overlay the project's native installer."""
 from pathlib import Path
 import shutil, subprocess, tempfile, re, json
+from brand_icon import apply_android, apply_web
 root=Path(__file__).resolve().parents[1]
 if not shutil.which('flutter'):
     raise SystemExit('Flutter SDK not found on PATH')
@@ -86,4 +87,6 @@ android {
     if n!=1:raise SystemExit('Android Gradle release signing template changed; inspect before continuing')
     s+='\n dependencies { implementation("androidx.core:core:1.13.1") }\n'
     gradle.write_text(s)
+apply_android(root/'android/app/src/main/res')
+apply_web(root/'web')
 print('Prepared Android installer + Flutter web preview')

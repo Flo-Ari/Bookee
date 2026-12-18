@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../application/ledger_service.dart';
+import '../application/entry_feedback.dart';
+import '../infrastructure/entry_audio.dart';
 import '../domain/category_rules.dart';
 import '../domain/amount_draft.dart';
 import '../domain/asset_totals.dart';
@@ -30,13 +32,14 @@ const accent=Color(0xFF297D70);
 Future<void> startApp() async {
   WidgetsFlutterBinding.ensureInitialized();
   final db=LedgerDatabase();
-  try { await db.open(); runApp(LedgerApp(db)); }
+  try { await db.open(); final audio=EntryAudio(); audio.prepare(); runApp(LedgerApp(db,feedback:audio.play)); }
   catch(e) { runApp(MaterialApp(home:Scaffold(body:Center(child:Padding(padding:const EdgeInsets.all(24),child:Text('数据库打开失败：$e')))))); }
 }
 
 class LedgerApp extends StatefulWidget {
   final LedgerStore db;
-  const LedgerApp(this.db,{super.key});
+  final EntryFeedback feedback;
+  const LedgerApp(this.db,{super.key,this.feedback=silentEntryFeedback});
   @override State<LedgerApp> createState()=>_LedgerAppState();
 }
 class _LedgerAppState extends State<LedgerApp>{
@@ -68,14 +71,15 @@ class _LedgerAppState extends State<LedgerApp>{
     title:'步齐记账',debugShowCheckedModeBanner:false,locale:const Locale('zh','CN'),
     supportedLocales:const [Locale('zh','CN'),Locale('en','US')],localizationsDelegates:GlobalMaterialLocalizations.delegates,
     theme:theme(Brightness.light),darkTheme:theme(Brightness.dark),themeMode:mode,
-    home:Home(widget.db,mode:mode,onTheme:(v){setState(()=>mode=v);widget.db.setPreference('theme',v.name);}),
+    home:Home(widget.db,feedback:widget.feedback,mode:mode,onTheme:(v){setState(()=>mode=v);widget.db.setPreference('theme',v.name);}),
   );
 }
 class Home extends StatefulWidget {
   final LedgerStore db;
   final ThemeMode mode;
   final ValueChanged<ThemeMode> onTheme;
-  const Home(this.db,{super.key,required this.mode,required this.onTheme});
+  final EntryFeedback feedback;
+  const Home(this.db,{super.key,required this.mode,required this.onTheme,this.feedback=silentEntryFeedback});
   @override State<Home> createState()=>_HomeState();
 }
 
@@ -93,9 +97,10 @@ class _HomeState extends State<Home> {
   int annualBillYear=DateTime.now().year;
   LedgerPeriod period=LedgerPeriod('年',DateTime.now());
   String type='expense';
-  bool busy=false;
+  bool busy=false,soundEnabled=true;
+  void entryCue(EntryCue cue){if(soundEnabled)widget.feedback(cue);}
   String? error;
-  @override void initState(){super.initState();period=LedgerPeriod('年',DateTime.now());_load();widget.db.preference('cloud').then((v){if(mounted&&v!=null)setState(()=>cloudProvider=v);});}
+  @override void initState(){super.initState();period=LedgerPeriod('年',DateTime.now());_load();widget.db.preference('cloud').then((v){if(mounted&&v!=null)setState(()=>cloudProvider=v);});widget.db.preference('entry_sound').then((v){if(mounted&&v!=null)setState(()=>soundEnabled=v!='off');});}
   Future<void> _load() async {
     try {
       final s=await widget.db.snapshot();
@@ -114,11 +119,12 @@ class _HomeState extends State<Home> {
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('取消')),
       FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('确认'))]))??false;
   Future<void> edit([LedgerEntry? initial,DateTime? date]) async {
-    if(data==null)return;
+    if(data==null||busy)return;
+    if(initial==null)entryCue(EntryCue.open);
     final result=await Navigator.of(context).push<LedgerEntry>(MaterialPageRoute(
-      fullscreenDialog:true,builder:(c)=>Editor(data!,LedgerService(widget.db),initial:initial,initialDate:date)));
+      fullscreenDialog:true,builder:(c)=>Editor(data!,LedgerService(widget.db),initial:initial,initialDate:date,feedback:entryCue)));
     await _load();
-    if(result!=null) await action(()async{await widget.db.save(result);await _load();notice('已保存到本机');});
+    if(result!=null) await action(()async{await widget.db.save(result);entryCue(EntryCue.complete);await _load();});
   }
   Future<void> delete(LedgerEntry e) async {
     if(await confirm('删除账单？','${e.category} · ¥${money(e.cents)} 将从本机删除。')) {
@@ -386,6 +392,7 @@ class _HomeState extends State<Home> {
       trailing:CompactChoice<ThemeMode>(value:widget.mode,values:ThemeMode.values,
         label:(v)=>switch(v){ThemeMode.system=>'跟随系统',ThemeMode.light=>'浅色',ThemeMode.dark=>'深色'},
         icon:(v)=>switch(v){ThemeMode.system=>Icons.brightness_auto,ThemeMode.light=>Icons.light_mode_outlined,ThemeMode.dark=>Icons.dark_mode_outlined},onChange:widget.onTheme)),
+    SwitchListTile(contentPadding:EdgeInsets.zero,secondary:const Icon(Icons.volume_up_outlined),title:const Text('记账音效'),value:soundEnabled,onChanged:(v)=>action(()async{await widget.db.setPreference('entry_sound',v?'on':'off');if(mounted)setState(()=>soundEnabled=v);}),
     const SizedBox(height:12),
     const Text('文件迁移',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
     item(Icons.file_upload_outlined,'导出账本',exportWorkbook),
