@@ -58,7 +58,7 @@ class MainActivity : FlutterActivity() {
                 }
                 if (call.method == "openReleases") {
                     try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Flo-Ari/Bookee-Releases/releases/latest")))
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Flo-Ari/Pocket-Ledger/releases")))
                         result.success(null)
                     } catch (e: Exception) {
                         result.error("BROWSER_UNAVAILABLE", "无法打开浏览器，请手动访问 GitHub 发布页", null)

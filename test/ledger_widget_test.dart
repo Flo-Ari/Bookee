@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_ledger/database_preview.dart';
 import 'package:pocket_ledger/main.dart';
+import 'package:pocket_ledger/domain/models.dart';
 
 void main() {
   testWidgets('preview stats, period switches, manual entry', (tester) async {
@@ -10,13 +11,36 @@ void main() {
     await store.open();
     await tester.pumpWidget(LedgerApp(store));
     await tester.pumpAndSettle();
-    expect(find.text('分类统计'), findsOneWidget);
-    expect(find.text('餐饮'), findsWidgets);
+    expect(find.byKey(const ValueKey('annual-balance')), findsOneWidget);
+    expect(find.text('月账单'), findsOneWidget);
+    expect(find.text('月收入'), findsOneWidget);
+    await tester.tap(find.text('年账单'));
+    await tester.pumpAndSettle();
+    expect(find.text('年支出'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('分类统计'),200,scrollable:find.byType(Scrollable).first);
     await tester.tap(find.text('记一笔'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '12.30');
-    await tester.ensureVisible(find.text('保存到账本'));
-    await tester.tap(find.text('保存到账本'));
+    expect(find.text('今天'), findsOneWidget);
+    expect(find.byKey(const ValueKey('amount-keypad')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('entry-date')));
+    await tester.pumpAndSettle();
+    final dateDialog=find.byType(DatePickerDialog);
+    expect(dateDialog,findsOneWidget);
+    final ok=MaterialLocalizations.of(tester.element(dateDialog)).okButtonLabel;
+    await tester.tap(find.descendant(of:dateDialog,matching:find.text(ok)).last);
+    await tester.pumpAndSettle();
+    expect(find.text(dateKey(DateTime.now())), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('choose-category-餐饮')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('amount-keypad')), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget); // only the optional note, not the amount
+    expect(tester.testTextInput.isVisible,false);
+    for(final key in ['1','2','.','3','0']){
+      await tester.tap(find.byKey(ValueKey('amount-key-$key')));
+      await tester.pump();
+    }
+    expect(find.text('¥12.30'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('amount-key-done')));
     await tester.pumpAndSettle();
     final stored=await store.snapshot();
     expect(stored.entries.single.cents,1230);

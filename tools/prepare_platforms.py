@@ -13,7 +13,19 @@ with tempfile.TemporaryDirectory() as parent:
         if not target.exists():
             shutil.copytree(temp/platform,target)
 manifest=root/'android/app/src/main/AndroidManifest.xml'
-source=manifest.read_text(encoding='utf-8').replace('android:label="pocket_ledger"','android:label="步齐记账"').replace('android:label="日常账本"','android:label="步齐记账"')
+# Always replace the actual manifest label, including a generated or previously
+# customized label. An activity label can override the application on launchers.
+source=manifest.read_text(encoding='utf-8')
+def bookee_label(match):
+    tag=match.group(0)
+    label=r'android:label\s*=\s*(?:"[^"]*"|\'[^\']*\')'
+    if re.search(label,tag):
+        return re.sub(label,'android:label="步齐记账"',tag)
+    return tag.replace('>', ' android:label="步齐记账">',1)
+source,n=re.subn(r'<application\b[^>]*>',bookee_label,source,count=1)
+if n!=1:raise SystemExit('Android application manifest not found')
+source=re.sub(r'<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>',bookee_label,source)
+
 permissions=[]
 for name in ['INTERNET','REQUEST_INSTALL_PACKAGES']:
     if f'android.permission.{name}' not in source:

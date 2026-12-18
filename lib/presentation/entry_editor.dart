@@ -1,0 +1,215 @@
+part of 'ledger_app.dart';
+
+class Editor extends StatefulWidget {
+  final LedgerSnapshot data;
+  final LedgerService service;
+  final LedgerEntry? initial;
+  final DateTime? initialDate;
+  const Editor(this.data,this.service,{super.key,this.initial,this.initialDate});
+  @override State<Editor> createState()=>_EditorState();
+}
+
+class _EditorState extends State<Editor>{
+  late LedgerSnapshot data=widget.data;
+  late String type;
+  String? category;
+  late DateTime date;
+  late bool explicitDate;
+  late AmountDraft amount;
+  late TextEditingController note;
+  bool editing=false,changing=false;
+  String? error;
+  final random=Random.secure();
+  List<String> get categories=>data.categories[type]??[];
+
+  @override void initState(){
+    super.initState();
+    final e=widget.initial;
+    type=e?.type??'expense';
+    category=e?.category;
+    date=e==null?(widget.initialDate??DateTime.now()):DateTime.parse(e.date);
+    explicitDate=e!=null||dateKey(date)!=dateKey(DateTime.now());
+    amount=e==null?const AmountDraft():AmountDraft(money(e.cents));
+    note=TextEditingController(text:e?.note??'');
+  }
+
+  @override void dispose(){note.dispose();super.dispose();}
+
+  Future<void> change(Future<void> Function() fn)async{
+    if(changing)return;
+    setState(()=>changing=true);
+    try{await fn();}
+    catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$e')));}
+    finally{if(mounted)setState(()=>changing=false);}
+  }
+
+  Future<void> custom([String? old])=>change(()async{
+    FocusScope.of(context).unfocus();
+    final result=await showDialog<(String,String)>(context:context,builder:(c)=>CategoryDialog(
+      name:old,icon:old==null?'category':data.icon(type,old)??defaultIcon(old),existing:categories));
+    if(result==null||!mounted)return;
+    final next=await widget.service.editCategory(type,old,result.$1,result.$2);
+    if(mounted)setState((){data=next;if(old==null||category==old)category=result.$1;});
+  });
+
+  Future<void> removeCategory(String name)=>change(()async{
+    FocusScope.of(context).unfocus();
+    final choices=categories.where((c)=>c!=name).toList();
+    if(choices.isEmpty)throw StateError('至少保留一个分类');
+    final used=CategoryRules.used(data,type,name);
+    String? target;
+    if(used){
+      target=await showDialog<String>(context:context,builder:(c)=>SimpleDialog(title:Text('迁移「$name」的数据？'),children:[
+        const Padding(padding:EdgeInsets.fromLTRB(20,0,20,8),child:Text('账单、历史金额和预算将合并到目标分类。')),
+        for(final v in choices)SimpleDialogOption(onPressed:()=>Navigator.pop(c,v),
+          child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(iconFor(v,data.icon(type,v))),const SizedBox(width:8),Text(v)])),
+        SimpleDialogOption(onPressed:()=>Navigator.pop(c),child:const Center(child:Text('取消'))),
+      ]));
+      if(target==null)return;
+    }else{
+      final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text('删除「$name」？'),actions:[
+        TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('取消')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('删除'))]));
+      if(yes!=true)return;
+    }
+    final next=await widget.service.removeCategory(type,name,target:target);
+    if(mounted)setState((){data=next;if(category==name)category=target;});
+  });
+
+  Future<void> chooseDate() async{
+    FocusScope.of(context).unfocus();
+    final d=await showDatePicker(context:context,initialDate:date,firstDate:DateTime(1900),lastDate:DateTime(2200,12,31));
+    if(d!=null&&mounted)setState((){date=d;explicitDate=true;});
+  }
+
+  void save(){
+    if(category==null||changing)return;
+    final cents=amount.validCents;
+    if(cents==null){
+      setState(()=>error='请输入有效的正金额（最多两位小数）');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final id=widget.initial?.id??List.generate(16,(_)=>random.nextInt(256).toRadixString(16).padLeft(2,'0')).join();
+    Navigator.pop(context,LedgerEntry(id:id,type:type,category:category!,note:note.text.trim(),date:dateKey(date),cents:cents));
+  }
+
+  void pressAmount(String key){
+    setState((){amount=amount.press(key);error=null;});
+  }
+
+  Widget categoryGrid(ColorScheme scheme){
+    final cats=<String>{...categories,if(category!=null)category!}.toList();
+    return GridView.builder(
+      key:const ValueKey('category-grid'),
+      padding:const EdgeInsets.fromLTRB(14,4,14,12),
+      gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount:4,childAspectRatio:1,crossAxisSpacing:8,mainAxisSpacing:8),
+      itemCount:cats.length,
+      itemBuilder:(context,index){
+        final c=cats[index], selected=c==category;
+        return Stack(children:[
+          Positioned.fill(child:Material(
+            color:selected?scheme.primaryContainer:scheme.surfaceContainerLow,
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),
+              side:BorderSide(color:selected?scheme.primary:Colors.transparent)),
+            clipBehavior:Clip.antiAlias,
+            child:InkWell(key:ValueKey('choose-category-$c'),onTap:changing?null:(){
+              if(editing){custom(c);}
+              else{
+                FocusScope.of(context).unfocus();
+                setState((){category=c;error=null;});
+              }
+            },child:Padding(padding:const EdgeInsets.all(5),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+              Icon(iconFor(c,data.icon(type,c)),color:selected?scheme.onPrimaryContainer:scheme.onSurfaceVariant,size:27),
+              const SizedBox(height:6),
+              Text(c,maxLines:1,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
+                style:TextStyle(color:selected?scheme.onPrimaryContainer:scheme.onSurface,fontSize:12,fontWeight:selected?FontWeight.w600:FontWeight.w400)),
+            ]))))),
+          if(editing)Positioned(top:1,right:1,child:Semantics(button:true,label:'删除 $c',child:InkWell(
+            onTap:changing?null:()=>removeCategory(c),child:Container(width:24,height:24,
+              decoration:BoxDecoration(color:scheme.error,shape:BoxShape.circle),child:Icon(Icons.remove,color:scheme.onError,size:16))))),
+        ]);
+      });
+  }
+
+  Widget keypad(double keyHeight,ColorScheme scheme){
+    const keys=[['7','8','9','+'],['4','5','6','-'],['1','2','3','clear'],['.','0','backspace','done']];
+    return Column(key:const ValueKey('amount-keypad'),children:[
+      for(final row in keys) Row(children:[
+        for(final key in row) Expanded(child:Padding(padding:const EdgeInsets.all(3),
+          child:SizedBox(height:keyHeight,child:Material(
+            color:key=='done'?scheme.primary:key=='+'||key=='-'||key=='clear'||key=='backspace'?scheme.secondaryContainer:scheme.surfaceContainerHighest,
+            borderRadius:BorderRadius.circular(10),clipBehavior:Clip.antiAlias,
+            child:InkWell(key:ValueKey('amount-key-$key'),onTap:changing?null:()=>key=='done'?save():pressAmount(key),
+              child:Center(child:key=='backspace'?Icon(Icons.backspace_outlined,color:scheme.onSecondaryContainer,size:22):
+                Text(key=='done'?'完成':key=='clear'?'清空':key=='-'?'−':key,
+                  style:TextStyle(fontSize:key=='done'||key=='clear'?15:22,fontWeight:FontWeight.w600,
+                    color:key=='done'?scheme.onPrimary:scheme.onSurface)))))))),
+      ]),
+    ]);
+  }
+
+  Widget amountPanel(ColorScheme scheme,double keyHeight,bool keyboardOpen){
+    final notes=recentNotes(data.entries,type,category!);
+    final total=amount.evaluatedCents;
+    return Material(elevation:3,color:scheme.surface,child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,8),
+      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[
+          Expanded(child:Text(category!,style:TextStyle(color:scheme.onSurfaceVariant,fontSize:13),maxLines:1,overflow:TextOverflow.ellipsis)),
+          const SizedBox(width:12),
+          Expanded(flex:3,child:Semantics(label:'金额',child:FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerRight,
+            child:Text('¥${amount.expression.isEmpty?'0.00':amount.expression}',key:const ValueKey('amount-display'),
+              style:TextStyle(fontSize:30,fontWeight:FontWeight.w700,color:scheme.onSurface))))),
+        ]),
+        if(amount.hasOperation&&total!=null)
+          Text('= ¥${money(total)}',textAlign:TextAlign.right,style:TextStyle(color:scheme.onSurfaceVariant,fontSize:13)),
+        if(error!=null)Text(error!,style:TextStyle(color:scheme.error,fontSize:12)),
+        const SizedBox(height:6),
+        TextField(key:const ValueKey('entry-note'),controller:note,maxLength:200,maxLines:1,
+          textInputAction:TextInputAction.done,onSubmitted:(_)=>FocusScope.of(context).unfocus(),
+          onTapOutside:(_)=>FocusScope.of(context).unfocus(),
+          decoration:const InputDecoration(hintText:'备注（选填）',counterText:'',isDense:true,
+            contentPadding:EdgeInsets.symmetric(horizontal:12,vertical:12))),
+        if(notes.isNotEmpty&&!keyboardOpen)SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,padding:EdgeInsets.zero,children:[
+          for(final n in notes)Padding(padding:const EdgeInsets.only(right:6),
+            child:ActionChip(label:Text(n,maxLines:1,overflow:TextOverflow.ellipsis),onPressed:()=>setState(()=>note.text=n))),
+        ])),
+        const SizedBox(height:4),
+        if(!keyboardOpen)keypad(keyHeight,scheme)else
+          FilledButton(onPressed:()=>FocusScope.of(context).unfocus(),child:const Text('返回数字键盘')),
+      ])));
+  }
+
+  @override Widget build(BuildContext context){
+    final scheme=Theme.of(context).colorScheme;
+    final keyboardOpen=MediaQuery.of(context).viewInsets.bottom>0;
+    return PopScope(canPop:!changing,child:Scaffold(
+      appBar:AppBar(title:Text(widget.initial==null?'记一笔':'编辑账单'),
+        leading:IconButton(tooltip:'取消',onPressed:changing?null:()=>Navigator.pop(context),icon:const Icon(Icons.close))),
+      body:SafeArea(child:LayoutBuilder(builder:(context,constraints){
+        final keyHeight=(constraints.maxHeight*.075).clamp(34.0,54.0).toDouble();
+        return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Padding(padding:const EdgeInsets.fromLTRB(14,2,14,5),child:Row(children:[
+            Expanded(child:SegmentedButton<String>(segments:const [ButtonSegment(value:'expense',label:Text('支出')),
+              ButtonSegment(value:'income',label:Text('收入'))],selected:{type},showSelectedIcon:false,
+              onSelectionChanged:changing?null:(v){FocusScope.of(context).unfocus();setState((){type=v.first;category=null;error=null;});})),
+            const SizedBox(width:10),
+            OutlinedButton.icon(key:const ValueKey('entry-date'),onPressed:changing?null:chooseDate,
+              icon:const Icon(Icons.calendar_today_outlined,size:17),label:Text(explicitDate?dateKey(date):'今天',
+                style:const TextStyle(fontSize:12))),
+          ])),
+          Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
+            Expanded(child:Text(editing?'管理分类':category==null?'选择分类':'已选 · $category',
+              maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,color:scheme.onSurfaceVariant))),
+            TextButton(onPressed:changing?null:(){FocusScope.of(context).unfocus();setState(()=>editing=!editing);},
+              child:Text(editing?'完成':'设置')),
+            TextButton.icon(onPressed:changing?null:()=>custom(),icon:const Icon(Icons.add,size:18),label:const Text('自定义')),
+          ])),
+          Expanded(child:categoryGrid(scheme)),
+          if(category!=null&&!editing)amountPanel(scheme,keyHeight,keyboardOpen),
+        ]);
+      })),
+    ));
+  }
+}

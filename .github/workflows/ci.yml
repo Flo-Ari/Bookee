@@ -46,6 +46,8 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: sudo apt-get update && sudo apt-get install -y libsqlite3-0 libsqlite3-dev
       - run: flutter test
+      - name: Browser interaction smoke test
+        run: flutter test --platform chrome --reporter expanded test/ledger_widget_test.dart
       - run: node --test cloud/worker.test.js
       - run: |
           flutter build web --release --base-href /
@@ -55,12 +57,54 @@ jobs:
           name: browser-preview
           path: build/web/
       - run: flutter build apk --debug
+      - name: Verify APK launcher label and app identity
+        run: |
+          set -euo pipefail
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          test -x "$AAPT"
+          "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='cn.personal.ledger.pocket_ledger'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "application-label:'步齐记账'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "launchable-activity:" "$RUNNER_TEMP/apk-badging.txt" | grep -F "label='步齐记账'"
       - uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+  publish-test:
+    # Private, explicitly marked test prereleases never enter the updater's stable channel.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: bookee-test-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-debug-apk
+          path: release
+      - name: Publish verified private test package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' pubspec.yaml)
+          test -n "$version"
+          tag="v$version-alpha.1"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Test release already exists; never overwrite."
+            exit 0
+          fi
+          apk="bookee-v$version-test.apk"
+          mv release/app-debug.apk "release/$apk"
+          (cd release && sha256sum "$apk" > SHA256SUMS)
+          gh release create "$tag" "release/$apk" release/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "bookee v$version 测试版" --notes "通过 CI 检查与 APK 标签验证。调试签名预发布：若系统拒绝覆盖安装，请勿盲目卸载旧版；先安全导出并验证备份。正式应用内更新仍依赖公开发布源与永久签名。"
   publish-signed:
-    # Debug APKs are CI artifacts only. Never publish temporary signing keys.
+    # Public stable release never uses debug signing.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: verify
     runs-on: ubuntu-latest

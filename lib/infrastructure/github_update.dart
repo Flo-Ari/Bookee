@@ -6,7 +6,7 @@ import 'package:pocket_ledger/infrastructure/update_manifest.dart';
 /// Public APK-only distribution; no device credentials or Worker.
 class GithubUpdate {
   static const repo='Flo-Ari/Bookee-Releases';
-  static const releasesPage='https://github.com/$repo/releases/latest';
+  static const releasesPage='https://github.com/Flo-Ari/Pocket-Ledger/releases';
   final http.Client client;
   const GithubUpdate(this.client);
 
@@ -50,7 +50,7 @@ class GithubUpdate {
   Future<Map<String,dynamic>> _json(http.StreamedResponse response,int limit)async{
     if(response.statusCode!=200){
       await response.stream.drain<void>().timeout(const Duration(seconds:15));
-      if(response.statusCode==404)throw StateError('尚未发布正式版本');
+      if(response.statusCode==404)throw StateError('尚无公开正式签名版本，请在发布页登录 GitHub 查看测试版');
       if(response.statusCode==401||response.statusCode==403)throw StateError('GitHub 暂时限制访问，请稍后重试');
       throw StateError('检查 GitHub 更新失败（HTTP ${response.statusCode}）');
     }

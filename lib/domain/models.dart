@@ -156,3 +156,33 @@ List<String> recentNotes(Iterable<LedgerEntry> entries,String type,String catego
   }
   return seen.toList();
 }
+
+/// Annual imported category totals have no month/date. They contribute to
+/// annual balances only, never to a fabricated month or dated transaction.
+int undatedExpenseForYear(LedgerSnapshot s,int year) =>
+    s.history.where((h)=>h.year==year).fold(0,(sum,h)=>sum+h.cents);
+
+CashFlow cashFlowForPeriod(LedgerSnapshot s,LedgerPeriod p) {
+  final dated=cashFlow(s.entries.where((e)=>p.contains(e.date)));
+  return CashFlow(dated.income,dated.expense+
+    (p.kind=='年'?undatedExpenseForYear(s,p.anchor.year):0));
+}
+
+class BillRow {
+  final LedgerPeriod period;
+  final CashFlow flow;
+  const BillRow(this.period,this.flow);
+  String get label=>period.kind=='年'?'${period.anchor.year}年':'${period.anchor.month}月';
+}
+
+List<BillRow> monthBills(LedgerSnapshot s,int year) => [
+  for(var month=12;month>=1;month--)
+    BillRow(LedgerPeriod('月',DateTime(year,month)),cashFlowForPeriod(s,LedgerPeriod('月',DateTime(year,month)))),
+];
+
+List<BillRow> yearBills(LedgerSnapshot s,int selectedYear){
+  final years=<int>{selectedYear,...s.history.map((h)=>h.year),
+    ...s.entries.map((e)=>DateTime.parse(e.date).year)}.toList()..sort((a,b)=>b.compareTo(a));
+  return [for(final year in years)
+    BillRow(LedgerPeriod('年',DateTime(year)),cashFlowForPeriod(s,LedgerPeriod('年',DateTime(year))))];
+}
