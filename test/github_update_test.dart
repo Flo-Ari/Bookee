@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:pocket_ledger/infrastructure/github_update.dart';
+import 'package:bookee/infrastructure/github_update.dart';
 
 Map<String,dynamic> release(String tag,{bool draft=false,bool pre=false,bool manifest=true})=>{
   'tag_name':tag,'draft':draft,'prerelease':pre,
@@ -21,7 +21,7 @@ void main(){
     final client=MockClient((request)async{
       expect(request.headers.containsKey('Authorization'),false);
       final path=request.url.path;
-      if(path=='/repos/Flo-Ari/Bookee-Releases/releases'){
+      if(path=='/repos/Flo-Ari/bookee/releases'){
         return http.Response(jsonEncode([
           release('v0.1.2'),
           release('v0.1.4-alpha.1',draft:true,pre:true),
@@ -38,9 +38,9 @@ void main(){
     expect(result?.$1.tag,'v0.1.3-alpha.1');
     expect(result?.$1.versionCode,6);
   });
-  test('private/unavailable distribution returns browser fallback, not failure',()async{
+  test('unavailable distribution reports an error, without opening a browser',()async{
     for(final status in [401,403,404,429,503]){
-      expect(await GithubUpdate(MockClient((_)async=>http.Response('',status))).latest(),isNull);
+      await expectLater(GithubUpdate(MockClient((_)async=>http.Response('',status))).latest(),throwsStateError);
     }
     expect(await GithubUpdate(MockClient((_)async=>http.Response('[]',200))).latest(),isNull);
   });

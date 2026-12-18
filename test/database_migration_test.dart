@@ -2,8 +2,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
-import 'package:pocket_ledger/database_native.dart';
-import 'package:pocket_ledger/models.dart';
+import 'package:bookee/database_native.dart';
+import 'package:bookee/models.dart';
 
 void main(){
   ffi.sqfliteFfiInit();

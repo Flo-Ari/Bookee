@@ -2,6 +2,6 @@
   "name": "pocket-ledger-backup",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
-  "vars": {"GITHUB_REPO":"Flo-Ari/Pocket-Ledger"},
+  "vars": {"GITHUB_REPO":"Flo-Ari/bookee"},
   "r2_buckets": [{"binding":"BACKUPS","bucket_name":"pocket-ledger-backups"}]
 }

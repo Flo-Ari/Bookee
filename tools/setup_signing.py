@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import sys
 
-REPO = 'Flo-Ari/Pocket-Ledger'
+REPO = 'Flo-Ari/bookee'
 NAMES = ('ANDROID_KEYSTORE_BASE64','ANDROID_KEYSTORE_PASSWORD','ANDROID_KEY_ALIAS',
          'ANDROID_KEY_PASSWORD','ANDROID_SIGNER_SHA256')
 HOME = Path.home()/'.pocket-ledger-signing'/'Pocket-Ledger'

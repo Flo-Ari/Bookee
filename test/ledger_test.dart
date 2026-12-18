@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_ledger/models.dart';
-import 'package:pocket_ledger/workbook.dart';
+import 'package:bookee/models.dart';
+import 'package:bookee/workbook.dart';
 void main(){
   test('金额转换避免浮点误差',(){
     expect(parseMoney('12.35'),1235);expect(parseMoney('0.01'),1);

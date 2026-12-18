@@ -9,12 +9,12 @@ import '../domain/amount_draft.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_selector/file_selector.dart' as selector;
 import 'package:share_plus/share_plus.dart';
-import 'package:pocket_ledger/infrastructure/database.dart';
-import 'package:pocket_ledger/domain/ledger_store.dart';
-import 'package:pocket_ledger/domain/models.dart';
-import 'package:pocket_ledger/infrastructure/workbook.dart';
-import 'package:pocket_ledger/infrastructure/cloud.dart';
-import 'package:pocket_ledger/infrastructure/updater.dart';
+import 'package:bookee/infrastructure/database.dart';
+import 'package:bookee/domain/ledger_store.dart';
+import 'package:bookee/domain/models.dart';
+import 'package:bookee/infrastructure/workbook.dart';
+import 'package:bookee/infrastructure/cloud.dart';
+import 'package:bookee/infrastructure/updater.dart';
 
 part 'ledger_views.dart';
 part 'category_widgets.dart';
@@ -153,14 +153,10 @@ class _HomeState extends State<Home> {
       }
     });
   }
-  Future<void> openReleases()async=>action(AppUpdater.openReleases);
   Future<void> checkUpdate() async => action(()async {
     final manifest=await AppUpdater.check();
     if(manifest==null){
-      // No anonymous distribution endpoint yet. Use the authenticated system
-      // browser, not a Worker, account token, or a false "no stable version".
-      await AppUpdater.openReleases();
-      notice('已打开全部版本发布页（含测试版），可登录 GitHub 下载');
+      notice('暂无可安装的新版本');
       return;
     }
     if(!manifest.newerThan(await AppUpdater.installedCode())){notice('当前已是最新版本');return;}
@@ -287,7 +283,6 @@ class _HomeState extends State<Home> {
       const SizedBox(height:16),
       FutureBuilder<String>(future:AppUpdater.installedVersion(),builder:(c,s)=>Text('应用版本 ${s.data??''}',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
       item(Icons.system_update_alt,'检查更新',checkUpdate),
-      item(Icons.open_in_browser,'发布页',openReleases),
     ],
     if(busy) LinearProgressIndicator(value:updateProgress),
   ]);

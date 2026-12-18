@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_ledger/domain/models.dart';
+import 'package:bookee/domain/models.dart';
 
 void main(){
   test('annual and monthly bills preserve unknown dates and exact cents',(){

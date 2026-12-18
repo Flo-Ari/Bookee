@@ -8,25 +8,6 @@ on:
 permissions:
   contents: read
 jobs:
-  baseline-tag:
-    # User requested a source-only development baseline tag; never overwrite it.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: |
-          if git ls-remote --exit-code --tags origin refs/tags/v0.1.0-alpha.1 >/dev/null; then
-            echo "Baseline tag already exists; no change."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a v0.1.0-alpha.1 -m "Development baseline; source only, not a verified signed release" "$GITHUB_SHA"
-            git push origin refs/tags/v0.1.0-alpha.1
-          fi
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -70,48 +51,15 @@ jobs:
         with:
           name: android-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
-  publish-test:
-    # Private, explicitly marked test prereleases never enter the updater's stable channel.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: bookee-test-release
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: android-debug-apk
-          path: release
-      - name: Publish verified private test package
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' pubspec.yaml)
-          test -n "$version"
-          tag="v$version-alpha.1"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Test release already exists; never overwrite."
-            exit 0
-          fi
-          apk="bookee-v$version-test.apk"
-          mv release/app-debug.apk "release/$apk"
-          (cd release && sha256sum "$apk" > SHA256SUMS)
-          gh release create "$tag" "release/$apk" release/SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "bookee v$version 测试版" --notes "通过 CI 检查与 APK 标签验证。调试签名预发布：若系统拒绝覆盖安装，请勿盲目卸载旧版；先安全导出并验证备份。正式应用内更新仍依赖公开发布源与永久签名。"
   publish-signed:
-    # Public stable release never uses debug signing.
+    # Release assets use the same repository and permanent signing.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: pocket-ledger-signed-release
+      group: bookee-signed-release
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -126,25 +74,19 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           SIGNER_SHA256: ${{ secrets.ANDROID_SIGNER_SHA256 }}
-          BOOKEE_RELEASE_TOKEN: ${{ secrets.BOOKEE_RELEASE_TOKEN }}
         run: |
           set -euo pipefail
           version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' pubspec.yaml)
           test -n "$version"
           tag="v$version"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if GH_TOKEN="$BOOKEE_RELEASE_TOKEN" gh release view "$tag" --repo Flo-Ari/Bookee-Releases >/dev/null 2>&1; then
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists; immutable."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ -z "$BOOKEE_RELEASE_TOKEN" ]; then
-            echo "::warning::Public APK distribution authorization is not configured. Skipping release; QA artifacts remain available."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$SIGNER_SHA256" ]; then
-            echo "::warning::Permanent signing is not configured. A debug-signed APK will NOT be published."
+            echo "::warning::Permanent signing is not configured. An APK without the persistent signing key will NOT be published."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -185,7 +127,7 @@ jobs:
       - name: Build, verify signer and release manifest
         if: steps.publication.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ secrets.BOOKEE_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.publication.outputs.tag }}
           SIGNER_SHA256: ${{ secrets.ANDROID_SIGNER_SHA256 }}
         run: |
@@ -204,10 +146,11 @@ jobs:
             exit 1
           fi
           python3 tools/release_manifest.py --tag "$TAG" --apk release/bookee.apk --out release/update.json --signer-sha256 "$signer"
-          previous=$(gh release list --repo Flo-Ari/Bookee-Releases --exclude-pre-releases --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | select(any(.assets[]; .name == "update.json")) | .tag_name')
+          previous=${previous%%$'\n'*}
           if [ -n "$previous" ]; then
             mkdir -p "$RUNNER_TEMP/previous-release"
-            gh release download "$previous" --repo Flo-Ari/Bookee-Releases --pattern update.json --dir "$RUNNER_TEMP/previous-release"
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern update.json --dir "$RUNNER_TEMP/previous-release"
             python3 - "$RUNNER_TEMP/previous-release/update.json" release/update.json <<'PYCODE'
           import json,sys
           old,new=(json.load(open(f)) for f in sys.argv[1:])
@@ -221,12 +164,43 @@ jobs:
       - name: Publish signed GitHub Release
         if: steps.publication.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ secrets.BOOKEE_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.publication.outputs.tag }}
         run: |
           set -euo pipefail
-          # No private source, workbook or credentials are included in this repository.
-          gh release create "$TAG" release/bookee.apk release/update.json release/SHA256SUMS --repo Flo-Ari/Bookee-Releases --latest --title "bookee $TAG" --notes "Android 正式签名版。旧测试版签名不同时请先导出账本，再迁移至正式版。后续可应用内更新。"
+          # No real workbook or credentials are included in any release assets.
+          gh release create "$TAG" release/bookee.apk release/update.json release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --latest --title "bookee $TAG" --notes "Android 安装包，支持应用内更新。若已安装版本签名不同，请先导出并验证账本备份。"
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/ledger.jks" android/key.properties
+  retain-recent-tags:
+    # Keep the newest three version tags and their release assets only.
+    # Source commits remain in main; never touch user ledgers or backups.
+    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: publish-signed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: bookee-release-retention
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Retain the newest three version tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin
+          mapfile -t tags < <(git tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+([-][A-Za-z0-9.-]+)?$' || true)
+          if [ "${#tags[@]}" -le 3 ]; then exit 0; fi
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          for tag in "${tags[@]:3}"; do
+            if grep -Fxq "$tag" <<< "$releases"; then
+              gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+            else
+              git push origin ":refs/tags/$tag"
+            fi
+          done

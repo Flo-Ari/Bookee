@@ -6,23 +6,22 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
-import 'package:pocket_ledger/infrastructure/github_update.dart';
-import 'package:pocket_ledger/infrastructure/update_manifest.dart';
+import 'package:bookee/infrastructure/github_update.dart';
+import 'package:bookee/infrastructure/update_manifest.dart';
 
 class AppUpdater {
   static const channel=MethodChannel('pocket_ledger/installer');
   static Future<int> installedCode() async=>int.tryParse((await PackageInfo.fromPlatform()).buildNumber)??0;
   static Future<String> installedVersion() async=>(await PackageInfo.fromPlatform()).version;
-  static Future<void> openReleases() async=>channel.invokeMethod<void>('openReleases');
   static Future<UpdateManifest?> check() async {
     if(!Platform.isAndroid)throw UnsupportedError('当前仅支持安卓更新');
     final client=http.Client();
     try{
       final result=await GithubUpdate(client).latest();
       return result?.$1;
-    }on TimeoutException{return null;}
-    on http.ClientException{return null;}
-    on SocketException{return null;}
+    }on TimeoutException{throw StateError('连接更新源超时，请重试');}
+    on http.ClientException{throw StateError('无法连接更新源，请检查网络');}
+    on SocketException{throw StateError('无法连接更新源，请检查网络');}
     finally{client.close();}
   }
   static Future<bool> validFile(File f,UpdateManifest manifest)async{

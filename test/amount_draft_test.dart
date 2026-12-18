@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_ledger/domain/amount_draft.dart';
+import 'package:bookee/domain/amount_draft.dart';
 
 AmountDraft enter(List<String> keys)=>keys.fold(const AmountDraft(),(d,k)=>d.press(k));
 

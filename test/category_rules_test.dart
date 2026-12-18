@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_ledger/domain/category_rules.dart';
-import 'package:pocket_ledger/models.dart';
-import 'package:pocket_ledger/workbook.dart';
+import 'package:bookee/domain/category_rules.dart';
+import 'package:bookee/models.dart';
+import 'package:bookee/workbook.dart';
 
 void main(){
   const s=LedgerSnapshot([HistoricAmount(2026,'餐饮',1000),HistoricAmount(2026,'零食',2000)],

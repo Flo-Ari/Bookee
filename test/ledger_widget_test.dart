@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_ledger/database_preview.dart';
-import 'package:pocket_ledger/main.dart';
-import 'package:pocket_ledger/domain/models.dart';
+import 'package:bookee/database_preview.dart';
+import 'package:bookee/main.dart';
+import 'package:bookee/domain/models.dart';
 
 void main() {
   testWidgets('preview stats, period switches, manual entry', (tester) async {

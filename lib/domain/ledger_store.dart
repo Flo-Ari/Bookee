@@ -1,4 +1,4 @@
-import 'package:pocket_ledger/domain/models.dart';
+import 'package:bookee/domain/models.dart';
 abstract interface class LedgerStore {
   Future<void> open();
   Future<String?> preference(String key);

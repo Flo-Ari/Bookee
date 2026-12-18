@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket_ledger/update_manifest.dart';
+import 'package:bookee/update_manifest.dart';
 void main(){
   final payload=<String,dynamic>{'tag':'v0.1.1','version':'0.1.1','versionCode':2,'asset':'pocket-ledger.apk','size':1000,'sha1':List.filled(40,'a').join(),'sha256':List.filled(64,'b').join()};
   test('accept only higher version code',(){

@@ -1,6 +1,6 @@
 // Browser QA: deliberately in-memory. Reload resets demo data.
-import 'package:pocket_ledger/domain/models.dart';
-import 'package:pocket_ledger/domain/ledger_store.dart';
+import 'package:bookee/domain/models.dart';
+import 'package:bookee/domain/ledger_store.dart';
 
 class LedgerDatabase implements LedgerStore {
   final bool seedTransactions;

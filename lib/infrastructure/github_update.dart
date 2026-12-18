@@ -1,15 +1,12 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
-import 'package:pocket_ledger/infrastructure/update_manifest.dart';
+import 'package:bookee/infrastructure/update_manifest.dart';
 
-/// The public distribution repo contains APKs and update metadata only.
-/// A private repo is never accessed with an embedded token. Its authenticated
-/// browser release page is the fallback when anonymous distribution is absent.
+/// Public bookee repository: source code and signed APK releases.
+/// No account, token or backup provider is required for updates.
 class GithubUpdate {
-  static const repo='Flo-Ari/Bookee-Releases';
-  static const releasesPage='https://github.com/Flo-Ari/Pocket-Ledger/releases';
+  static const repo='Flo-Ari/bookee';
   final http.Client client;
   const GithubUpdate(this.client);
 
@@ -67,17 +64,14 @@ class GithubUpdate {
   /// Includes every published release (including alpha/beta/RC). Drafts are
   /// not releases. VersionCode, rather than GitHub's stable-only /latest or
   /// release creation date, determines the newest installable package.
-  /// A null result means the authenticated browser route is needed.
+  /// Null means the repository has no published update manifest. Network and
+  /// permission errors are reported separately, without opening a browser.
   Future<(UpdateManifest,int)?> latest() async{
-    http.StreamedResponse response;
-    try{
-      response=await _get(Uri.https('api.github.com','/repos/$repo/releases',{'per_page':'20'}),
-        'application/vnd.github+json');
-    }on TimeoutException{return null;}
-    on http.ClientException{return null;}
+    final response=await _get(Uri.https('api.github.com','/repos/$repo/releases',{'per_page':'100'}),
+      'application/vnd.github+json');
     if([401,403,404,429].contains(response.statusCode)||response.statusCode>=500){
       await response.stream.drain<void>().timeout(const Duration(seconds:15));
-      return null;
+      throw StateError('无法连接更新源（HTTP ${response.statusCode}），请稍后重试');
     }
     final list=await _json(response,2*1024*1024);
     if(list is! List)throw const FormatException('无效的 GitHub 版本列表');
@@ -94,7 +88,7 @@ class GithubUpdate {
         return a;
       }
       final meta=find('update.json');
-      if(meta==null)continue; // legacy/manual packages remain visible in the browser
+      if(meta==null)continue; // unsigned legacy QA packages are not installable updates
       if((meta['size'] as int)>32768)throw const FormatException('更新清单太大');
       final json=await _json(await asset(tag,'update.json'),32768);
       if(json is! Map<String,dynamic>)throw const FormatException('无效的更新清单');

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 import 'package:excel/excel.dart';
-import 'package:pocket_ledger/domain/models.dart';
+import 'package:bookee/domain/models.dart';
 
 class LedgerWorkbook {
   static const headers = {

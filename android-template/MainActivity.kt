@@ -56,15 +56,6 @@ class MainActivity : FlutterActivity() {
                     }
                     return@setMethodCallHandler
                 }
-                if (call.method == "openReleases") {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Flo-Ari/Pocket-Ledger/releases")))
-                        result.success(null)
-                    } catch (e: Exception) {
-                        result.error("BROWSER_UNAVAILABLE", "无法打开浏览器，请手动访问 GitHub 发布页", null)
-                    }
-                    return@setMethodCallHandler
-                }
                 if (call.method != "installApk") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -119,7 +110,7 @@ class MainActivity : FlutterActivity() {
         require(candidate.packageName == packageName) { "应用 ID 不一致，拒绝安装" }
         require(code(candidate) > code(installed)) { "新版本号必须高于已安装版本" }
         val expected = signers(installed)
-        require(expected.isNotEmpty() && expected == signers(candidate)) { "APK 签名与当前版本不一致。请先导出 Excel 备份；仅从旧测试版迁移到正式签名版时需卸载并重新安装。" }
+        require(expected.isNotEmpty() && expected == signers(candidate)) { "APK 签名与当前版本不一致。请先导出并验证 Excel 备份。签名不同时不能覆盖安装。" }
         // Android PackageInstaller independently verifies the signed APK before installation.
     }
 }

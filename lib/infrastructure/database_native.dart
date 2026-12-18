@@ -1,7 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
-import 'package:pocket_ledger/domain/models.dart';
-import 'package:pocket_ledger/domain/ledger_store.dart';
+import 'package:bookee/domain/models.dart';
+import 'package:bookee/domain/ledger_store.dart';
 
 const expenseCategories=['旅行','餐饮','娱乐','交通','购物','健身','医疗','对象','零食','AI','居家','服饰','日用','基金','礼','数码','厨房','生理','社交','服务','学习','宠物','发型','住房','摄影','学业','美容','快递','工作','亲友','税','利息','其他'];
 const incomeCategories=['工资','奖金','兼职','退款','其他'];
