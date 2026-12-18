@@ -1,5 +1,6 @@
 // Browser QA: deliberately in-memory. Reload resets demo data.
 import 'package:bookee/domain/models.dart';
+import 'package:bookee/domain/asset_totals.dart';
 import 'package:bookee/domain/category_rules.dart';
 import 'package:bookee/domain/ledger_store.dart';
 
@@ -36,7 +37,8 @@ class LedgerDatabase implements LedgerStore {
   }
   Future<LedgerSnapshot> snapshot() async {
     final list=_entries.values.toList()..sort((a,b)=>b.date.compareTo(a.date));
-    return LedgerSnapshot(List.of(_history),list,_cats.map((k,v)=>MapEntry(k,List.of(v))),budgets:List.of(_budgets),categoryIcons:_icons.map((k,v)=>MapEntry(k,Map.of(v))));
+    final raw=_preferences[AssetTotals.preferenceKey];
+    return LedgerSnapshot(List.of(_history),list,_cats.map((k,v)=>MapEntry(k,List.of(v))),budgets:List.of(_budgets),categoryIcons:_icons.map((k,v)=>MapEntry(k,Map.of(v))),assetTotals:raw==null?null:AssetTotals.decode(raw));
   }
   Future<void> save(LedgerEntry e) async {
     _entries[e.id]=e;final c=_cats.putIfAbsent(e.type,()=>[]);if(!c.contains(e.category))c.add(e.category);
@@ -54,6 +56,7 @@ class LedgerDatabase implements LedgerStore {
     _cats[type]=List.of(order);
   }
   Future<void> replace(LedgerSnapshot s) async {
+    if(s.assetTotals!=null)_preferences[AssetTotals.preferenceKey]=s.assetTotals!.encode();
     _history=List.of(s.history);_entries..clear()..addEntries(s.entries.map((e)=>MapEntry(e.id,e)));
     _icons=s.categoryIcons.map((k,v)=>MapEntry(k,Map.of(v)));
     _cats=s.categories.map((k,v)=>MapEntry(k,List.of(v)));

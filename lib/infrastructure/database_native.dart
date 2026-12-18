@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'package:bookee/domain/models.dart';
+import 'package:bookee/domain/asset_totals.dart';
 import 'package:bookee/domain/category_rules.dart';
 import 'package:bookee/domain/ledger_store.dart';
 
@@ -36,7 +37,9 @@ class LedgerDatabase implements LedgerStore {
       cats[c['type']]!.add(c['name'] as String);
     }
     final budgets=(await txn.query('budgets',orderBy:'month DESC,category')).map(LedgerBudget.fromMap).toList();
-    return LedgerSnapshot(h,e,cats,budgets:budgets,categoryIcons:icons);
+    final assets=await txn.query('preferences',where:'key=?',whereArgs:[AssetTotals.preferenceKey]);
+    final totals=assets.isEmpty?null:AssetTotals.decode(assets.first['value'] as String);
+    return LedgerSnapshot(h,e,cats,budgets:budgets,categoryIcons:icons,assetTotals:totals);
   });
   Future<String?> preference(String key)async{final rows=await db.query('preferences',where:'key=?',whereArgs:[key]);return rows.isEmpty?null:rows.first['value'] as String;}
   Future<void> setPreference(String key,String value)async{await db.insert('preferences',{'key':key,'value':value},conflictAlgorithm:ConflictAlgorithm.replace);}
@@ -62,6 +65,8 @@ class LedgerDatabase implements LedgerStore {
     for(final name in order){await txn.insert('categories',byName[name]!);}
   });
   Future<void> replace(LedgerSnapshot s)=>db.transaction((txn) async{
+    // Legacy files have no asset field: preserve existing local balances.
+    if(s.assetTotals!=null)await txn.insert('preferences',{'key':AssetTotals.preferenceKey,'value':s.assetTotals!.encode()},conflictAlgorithm:ConflictAlgorithm.replace);
     await txn.delete('entries');await txn.delete('history');await txn.delete('categories');await txn.delete('budgets');
     for(final b in s.budgets){await txn.insert('budgets',b.toMap());}
     for(final h in s.history){await txn.insert('history',h.toMap());}

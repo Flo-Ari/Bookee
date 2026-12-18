@@ -1,4 +1,5 @@
 import '../domain/category_rules.dart';
+import '../domain/asset_totals.dart';
 import '../domain/ledger_store.dart';
 import '../domain/models.dart';
 
@@ -6,6 +7,9 @@ import '../domain/models.dart';
 class LedgerService {
   final LedgerStore store;
   const LedgerService(this.store);
+  Future<AssetTotals> loadAssetTotals()async=>AssetTotals.decode(await store.preference(AssetTotals.preferenceKey));
+  Future<void> saveAssetTotals(AssetTotals totals)=>store.setPreference(AssetTotals.preferenceKey,totals.encode());
+
   Future<LedgerSnapshot> reorderCategory(String type,String source,String target) async{
     final order=CategoryRules.reorder(await store.snapshot(),type,source,target);
     await store.reorderCategories(type,order);

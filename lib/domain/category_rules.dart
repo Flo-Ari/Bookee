@@ -33,7 +33,7 @@ class CategoryRules {
     if(oldName==null)categories.putIfAbsent(type,()=>[]).add(name);
     final icons=changed.categoryIcons.map((k,v)=>MapEntry(k,Map<String,String>.of(v)));
     icons.putIfAbsent(type,()=>{})[name]=icon;
-    return LedgerSnapshot(changed.history,changed.entries,categories,budgets:changed.budgets,categoryIcons:icons);
+    return LedgerSnapshot(changed.history,changed.entries,categories,budgets:changed.budgets,categoryIcons:icons,assetTotals:changed.assetTotals);
   }
   static LedgerSnapshot remove(LedgerSnapshot s,String type,String name,{String? target}) {
     final cats=s.categories[type]??[];
@@ -45,7 +45,7 @@ class CategoryRules {
     categories[type]!.remove(name);
     final icons=s.categoryIcons.map((k,v)=>MapEntry(k,Map<String,String>.of(v)));
     icons[type]?.remove(name);
-    return LedgerSnapshot(s.history,s.entries,categories,budgets:s.budgets,categoryIcons:icons);
+    return LedgerSnapshot(s.history,s.entries,categories,budgets:s.budgets,categoryIcons:icons,assetTotals:s.assetTotals);
   }
   static LedgerSnapshot _remap(LedgerSnapshot s,String type,String old,String next,{bool merge=false}){
     if(old==next)return s;
@@ -68,6 +68,6 @@ class CategoryRules {
     final previous=icons[type]?.remove(old);
     if(!merge&&previous!=null)icons[type]![next]=previous;
     return LedgerSnapshot(history.entries.map((e)=>HistoricAmount(e.key.$1,e.key.$2,e.value)).toList(),
-      entries,cats,budgets:budgets.entries.map((e)=>LedgerBudget(e.key.$1,e.key.$2,e.value)).toList(),categoryIcons:icons);
+      entries,cats,budgets:budgets.entries.map((e)=>LedgerBudget(e.key.$1,e.key.$2,e.value)).toList(),categoryIcons:icons,assetTotals:s.assetTotals);
   }
 }

@@ -56,7 +56,7 @@ void main() {
     await tester.enterText(find.byType(TextField).first,'不存在的账单');
     await tester.pumpAndSettle();
     expect(find.text('没有符合条件的账单'),findsOneWidget);
-    await tester.tap(find.text('预算').last);
+    await tester.tap(find.text('其他').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('尚未设置总预算'));
     await tester.pumpAndSettle();
@@ -65,6 +65,26 @@ void main() {
     await tester.pumpAndSettle();
     expect((await store.snapshot()).budgets.single.cents,10000);
     expect(find.text('剩余 ¥87.70'),findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
+  });
+  testWidgets('other tab asset management records balances and computes net assets', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420,900));
+    final store=LedgerDatabase(seedTransactions:false);
+    await store.open();
+    await tester.pumpWidget(LedgerApp(store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('其他').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('asset-净资产')),findsOneWidget);
+    await tester.tap(find.text('管理').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('asset-input')),'2000.50');
+    await tester.enterText(find.byKey(const ValueKey('liability-input')),'350.25');
+    await tester.tap(find.text('保存资产'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('asset-净资产'))).data,'¥1650.25');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('asset-资产'))).data,'¥2000.50');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('asset-负债'))).data,'¥350.25');
     await tester.binding.setSurfaceSize(null);
   });
   testWidgets('daily calendar opens only the selected date', (tester) async {

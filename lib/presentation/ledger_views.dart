@@ -103,13 +103,15 @@ class _RecordsPaneState extends State<RecordsPane>{
   }
 }
 
-class BudgetPane extends StatefulWidget{
+class OtherPane extends StatefulWidget{
   final LedgerSnapshot data;
   final Future<void> Function(LedgerBudget) onSave,onDelete;
-  const BudgetPane(this.data,{super.key,required this.onSave,required this.onDelete});
-  @override State<BudgetPane> createState()=>_BudgetPaneState();
+  final AssetTotals assetTotals;
+  final VoidCallback? onAssets;
+  const OtherPane(this.data,{super.key,required this.onSave,required this.onDelete,required this.assetTotals,required this.onAssets});
+  @override State<OtherPane> createState()=>_OtherPaneState();
 }
-class _BudgetPaneState extends State<BudgetPane>{
+class _OtherPaneState extends State<OtherPane>{
   DateTime month=DateTime.now();
   Future<void> edit({LedgerBudget? budget,bool overall=false})async{
     final key=monthKey(month);
@@ -135,7 +137,12 @@ class _BudgetPaneState extends State<BudgetPane>{
       Text('本月支出预算',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
       const SizedBox(height:6),
       if(!hasOverall)Card(elevation:0,color:Theme.of(context).colorScheme.surfaceContainerLow,child:ListTile(title:const Text('尚未设置总预算'),subtitle:const Text('设定本月可支出的金额'),trailing:const Icon(Icons.add_circle_outline),onTap:()=>edit(overall:true))),
-      for(final b in budgets)BudgetCard(b,spent:budgetSpent(widget.data,b),onEdit:()=>edit(budget:b,overall:b.category.isEmpty),onDelete:()=>widget.onDelete(b)),
+      for(final b in budgets.where((b)=>b.category.isEmpty))BudgetCard(b,spent:budgetSpent(widget.data,b),onEdit:()=>edit(budget:b,overall:true),onDelete:()=>widget.onDelete(b)),
+      const SizedBox(height:10),
+      AssetSummaryCard(widget.assetTotals,onEdit:widget.onAssets),
+      const SizedBox(height:12),
+      Text('分类预算',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+      for(final b in budgets.where((b)=>b.category.isNotEmpty))BudgetCard(b,spent:budgetSpent(widget.data,b),onEdit:()=>edit(budget:b),onDelete:()=>widget.onDelete(b)),
       const SizedBox(height:10),
       OutlinedButton.icon(onPressed:()=>edit(),icon:const Icon(Icons.add),label:const Text('添加分类预算')),
       const SizedBox(height:12),

@@ -4,6 +4,9 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 import 'package:bookee/database_native.dart';
 import 'package:bookee/models.dart';
+import 'package:bookee/domain/asset_totals.dart';
+import 'package:bookee/application/ledger_service.dart';
+import 'package:bookee/workbook.dart';
 
 void main(){
   ffi.sqfliteFfiInit();
@@ -29,10 +32,12 @@ void main(){
       expect(initial.budgets,isEmpty);
       await db.saveBudget(const LedgerBudget('2026-12','',50000));
       await db.saveBudget(const LedgerBudget('2026-12','餐饮',10000));
+      await LedgerService(db).saveAssetTotals(const AssetTotals(32500,4500));
       await db.db.close();
       final reopened=LedgerDatabase(databasePath:path);
       await reopened.open();
       final all=await reopened.snapshot();
+      expect((await LedgerService(reopened).loadAssetTotals()).netCents,28000);
       expect(all.budgets.length,2);
       expect(budgetSpent(all,all.budgets.first),1234);
       await reopened.removeBudget('2026-12','餐饮');
@@ -53,6 +58,13 @@ void main(){
       expect(after.history.map((e)=>e.toMap()),before.history.map((e)=>e.toMap()));
       expect(after.budgets.map((e)=>e.toMap()),before.budgets.map((e)=>e.toMap()));
       expect(after.categoryIcons,before.categoryIcons);
+      expect((await LedgerService(sorted).loadAssetTotals()).netCents,28000);
+      final backup=LedgerWorkbook.decode(LedgerWorkbook.encode(after));
+      await LedgerService(sorted).saveAssetTotals(AssetTotals.zero);
+      await sorted.replace(backup);
+      expect((await LedgerService(sorted).loadAssetTotals()).netCents,28000);
+      await sorted.replace(LedgerSnapshot(after.history,after.entries,after.categories,budgets:after.budgets,categoryIcons:after.categoryIcons));
+      expect((await LedgerService(sorted).loadAssetTotals()).netCents,28000);
       await sorted.db.close();
     }finally{await dir.delete(recursive:true);}
   });

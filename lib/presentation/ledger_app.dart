@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../application/ledger_service.dart';
 import '../domain/category_rules.dart';
 import '../domain/amount_draft.dart';
+import '../domain/asset_totals.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_selector/file_selector.dart' as selector;
 import 'package:share_plus/share_plus.dart';
@@ -21,6 +22,7 @@ part 'ledger_views.dart';
 part 'category_widgets.dart';
 part 'bill_overview.dart';
 part 'entry_editor.dart';
+part 'asset_widgets.dart';
 
 const accent=Color(0xFF297D70);
 
@@ -63,6 +65,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   LedgerSnapshot? data;
+  AssetTotals assetTotals=AssetTotals.zero;
   int page=0;
   DateTime dailyMonth=DateTime(DateTime.now().year,DateTime.now().month);
   String recordCategory='',recordType='';
@@ -80,7 +83,7 @@ class _HomeState extends State<Home> {
   Future<void> _load() async {
     try {
       final s=await widget.db.snapshot();
-      if(mounted) setState((){data=s;error=null;});
+      if(mounted) setState((){data=s;assetTotals=s.assetTotals??AssetTotals.zero;error=null;});
     } catch(e){if(mounted)setState(()=>error=e.toString());}
   }
   void notice(String s){if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
@@ -115,8 +118,9 @@ class _HomeState extends State<Home> {
   Future<void> restore(Uint8List bytes) async {
     final s=LedgerWorkbook.decode(bytes);
     if(!mounted)return;
+    final assetNote=s.assetTotals==null?'旧版文件不含资产，将保留本机资产。':'资产和负债将同时恢复。';
     if(!await confirm('恢复并替换本机账本？',
-      '文件包含 ${s.entries.length} 条明细、${s.history.length} 条历史分类汇总、${s.budgets.length} 条预算。确认后将替换本机所有数据，请先单独导出当前账本。')) return;
+      '文件包含 ${s.entries.length} 条明细、${s.history.length} 条历史分类汇总、${s.budgets.length} 条预算。确认后将替换本机账本。$assetNote 请先单独导出当前账本。')) return;
     await widget.db.replace(s);await _load();notice('恢复成功');
   }
   Future<void> importWorkbook() async=>action(()async{
@@ -178,7 +182,7 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar:AppBar(title:Text(kIsWeb?'步齐记账 · 预览':['步齐记账','账单明细','预算管理','数据与备份'][page],style:const TextStyle(fontWeight:FontWeight.w700)),
+      appBar:AppBar(title:Text(kIsWeb?'步齐记账 · 预览':['步齐记账','账单明细','其他','数据与备份'][page],style:const TextStyle(fontWeight:FontWeight.w700)),
         actions:[if(page==0) IconButton(tooltip:'回到今天',onPressed:()=>setState((){dailyMonth=DateTime(DateTime.now().year,DateTime.now().month);monthBillYear=DateTime.now().year;yearFrom=null;yearTo=null;period=LedgerPeriod(period.kind,DateTime.now());}),icon:const Icon(Icons.today_outlined))]),
       body:data==null
         ? Center(child:error==null?const CircularProgressIndicator():Text('读取失败：$error'))
@@ -186,7 +190,7 @@ class _HomeState extends State<Home> {
           overview(),
           RecordsPane(data!,key:ValueKey(recordScope),initialType:recordType,initialCategory:recordCategory,initialPeriod:recordPeriod,
             onEdit:edit,onDelete:delete),
-          BudgetPane(data!,onSave:(b)=>action(()async{await widget.db.saveBudget(b);await _load();notice('预算已保存');}),
+          OtherPane(data!,assetTotals:assetTotals,onAssets:busy?null:editAssets,onSave:(b)=>action(()async{await widget.db.saveBudget(b);await _load();notice('预算已保存');}),
             onDelete:(b)async{if(await confirm('删除预算？','仅移除预算，不影响账单。'))await action(()async{
               await widget.db.removeBudget(b.month,b.category);await _load();notice('预算已删除');});}),
           settings(),
@@ -199,10 +203,20 @@ class _HomeState extends State<Home> {
         destinations:const [
           NavigationDestination(icon:Icon(Icons.insights_outlined),selectedIcon:Icon(Icons.insights),label:'概览'),
           NavigationDestination(icon:Icon(Icons.receipt_long_outlined),selectedIcon:Icon(Icons.receipt_long),label:'明细'),
-          NavigationDestination(icon:Icon(Icons.savings_outlined),selectedIcon:Icon(Icons.savings),label:'预算'),
+          NavigationDestination(icon:Icon(Icons.widgets_outlined),selectedIcon:Icon(Icons.widgets),label:'其他'),
           NavigationDestination(icon:Icon(Icons.storage_outlined),selectedIcon:Icon(Icons.storage),label:'备份'),
         ]),
     );
+  }
+
+  Future<void> editAssets() async {
+    final next=await showDialog<AssetTotals>(context:context,builder:(_)=>AssetTotalsDialog(assetTotals));
+    if(next==null||!mounted)return;
+    await action(()async{
+      await LedgerService(widget.db).saveAssetTotals(next);
+      await _load();
+      notice('资产已保存');
+    });
   }
 
   void openBill(LedgerPeriod p)=>setState((){

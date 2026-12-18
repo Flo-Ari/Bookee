@@ -1,3 +1,5 @@
+import 'asset_totals.dart';
+
 String money(int cents) => (cents / 100).toStringAsFixed(2);
 String dateKey(DateTime t) => '${t.year.toString().padLeft(4,'0')}-${t.month.toString().padLeft(2,'0')}-${t.day.toString().padLeft(2,'0')}';
 
@@ -36,7 +38,9 @@ class LedgerSnapshot {
   final Map<String,List<String>> categories;
   final List<LedgerBudget> budgets;
   final Map<String,Map<String,String>> categoryIcons;
-  const LedgerSnapshot(this.history,this.entries,this.categories,{this.budgets=const [],this.categoryIcons=const {}});
+  /// Null indicates an old backup with no asset field, not an explicit zero balance.
+  final AssetTotals? assetTotals;
+  const LedgerSnapshot(this.history,this.entries,this.categories,{this.budgets=const [],this.categoryIcons=const {},this.assetTotals});
   String? icon(String type,String name)=>categoryIcons[type]?[name];
 }
 

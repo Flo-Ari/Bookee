@@ -30,6 +30,7 @@ jobs:
       - name: Browser interaction smoke test
         run: flutter test --platform chrome --reporter expanded test/ledger_widget_test.dart
       - run: node --test cloud/worker.test.js
+      - run: python3 tools/test_verify_apk_signer.py
       - run: |
           flutter build web --release --base-href /
           cp tools/serve_preview.py build/web/打开预览.py
@@ -140,16 +141,7 @@ jobs:
           # Preserve verification output for diagnosis; never print signing secrets.
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs release/bookee.apk | tee "$RUNNER_TEMP/ledger-signature.txt"
-          signer=$(python3 - "$RUNNER_TEMP/ledger-signature.txt" <<'PYCODE'
-          import pathlib,re,sys
-          report=pathlib.Path(sys.argv[1]).read_text()
-          matches=re.findall(r'^\s*Signer\s+#(\d+)\s+certificate(?:\s+#1)?\s+SHA-256 digest:\s*([0-9a-fA-F:]{64,95})\s*$',report,re.M)
-          fingerprints={(idx,fp.replace(':','').lower()) for idx,fp in matches}
-          if len(fingerprints)!=1 or not all(idx=='1' and re.fullmatch(r'[0-9a-f]{64}',fp) for idx,fp in fingerprints):
-              sys.exit('Expected one verified APK signing certificate fingerprint')
-          print(next(iter(fingerprints))[1])
-          PYCODE
-          )
+          signer=$(python3 tools/verify_apk_signer.py "$RUNNER_TEMP/ledger-signature.txt")
           if [ "$signer" != "$SIGNER_SHA256" ]; then
             echo "::error::APK signer does not match the permanent signing certificate."
             exit 1
