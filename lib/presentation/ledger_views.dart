@@ -14,7 +14,7 @@ class EntryTile extends StatelessWidget {
       ])));
       if(picked=='edit')onEdit();
       if(picked=='delete')onDelete();
-    }),child:Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:13),child:Row(children:[
+    },child:Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:13),child:Row(children:[
       CircleAvatar(radius:21,backgroundColor:scheme.surfaceContainerLow,child:Icon(iconFor(entry.category,icon),color:scheme.primary,size:22)),
       const SizedBox(width:15),
       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -319,3 +319,4 @@ class _RingPainter extends CustomPainter {
   }
   @override bool shouldRepaint(covariant _RingPainter oldDelegate)=>true;
 }
+
