@@ -98,7 +98,7 @@ class _WaterLightPainter extends CustomPainter {
       final y=size.height*(.10+i*.065);
       final path=Path()..moveTo(-20,y)..cubicTo(size.width*.34,y-90,size.width*.60,y+72,size.width+20,y-24);
       canvas.drawPath(path,Paint()..style=PaintingStyle.stroke..strokeWidth=1.5
-        ..color=(dark?const Color(0xFF79B8A6):const Color(0xFF95C6B7)).withValues(alpha:dark?.08:.15));
+        ..color=(dark?const Color(0xFF79B8A6):const Color(0xFF95C6B7)).withValues(alpha:dark ? .08 : .15));
     }
   }
   @override bool shouldRepaint(covariant _WaterLightPainter oldDelegate)=>oldDelegate.dark!=dark;
