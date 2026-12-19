@@ -15,21 +15,36 @@ def stroke(x,y,a,b,width):
     f=max(0.,min(1.,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)))
     return (x-(a[0]+f*dx))**2+(y-(a[1]+f*dy))**2<=(width/2)**2
 
+def cubic(a,b,c,d,steps=20):
+    points=[]
+    for i in range(steps+1):
+        t=i/steps;u=1-t
+        points.append(tuple(u**3*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t**3*d[k] for k in range(2)))
+    return list(zip(points,points[1:]))
+
+# The two arms curve out and curl in like symmetrical ram horns.
+LEFT_HORN=(
+    cubic((.50,.47),(.40,.42),(.25,.38),(.25,.26))
+    + cubic((.25,.26),(.25,.15),(.39,.13),(.40,.24))
+)
+LINES=LEFT_HORN+[
+    ((1-a[0],a[1]),(1-b[0],b[1])) for a,b in LEFT_HORN
+]+[
+    ((.50,.47),(.50,.76)),
+    ((.34,.49),(.66,.49)), ((.34,.60),(.66,.60)),
+]
+WIDTH=.052
 def color(x,y,adaptive):
     # Adaptive icon uses the inner safe area; the system crops the background.
     if adaptive:
         x=(x-.5)/.81+.5;y=(y-.5)/.81+.5
     c=(0,0,0,0) if adaptive else BACKGROUND
-    # A bold, open yuan mark and a short baseline suggest money + ledger.
-    # No inner container, shadows, gradients or extra decoration.
-    lines=(
-        ((.32,.25),(.50,.44)), ((.68,.25),(.50,.44)),
-        ((.50,.44),(.50,.67)),
-        ((.34,.45),(.66,.45)), ((.34,.55),(.66,.55)),
-        ((.35,.77),(.65,.77)),
-    )
-    if any(stroke(x,y,a,b,.048) for a,b in lines):
-        c=INK
+    if .21<=x<=.79 and .14<=y<=.80:
+        for a,b in LINES:
+            if (min(a[0],b[0])-WIDTH/2<=x<=max(a[0],b[0])+WIDTH/2
+                and min(a[1],b[1])-WIDTH/2<=y<=max(a[1],b[1])+WIDTH/2
+                and stroke(x,y,a,b,WIDTH)):
+                return INK
     return c
 
 def render(path,size,adaptive=False):
