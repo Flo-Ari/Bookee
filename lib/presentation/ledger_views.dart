@@ -70,8 +70,7 @@ class _RecordsPaneState extends State<RecordsPane>{
       const SizedBox(height:6),
       FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Text('¥${money(cents)}',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600,color:color))),
     ]));
-    return Container(key:const ValueKey('records-summary'),padding:const EdgeInsets.fromLTRB(18,12,18,16),
-      decoration:BoxDecoration(color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(16)),
+    return GlassPanel(key:const ValueKey('records-summary'),padding:const EdgeInsets.fromLTRB(18,12,18,16),
       child:Row(children:[
         Expanded(flex:2,child:InkWell(key:const ValueKey('records-period-picker'),onTap:pickPeriod,borderRadius:BorderRadius.circular(8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(top,style:TextStyle(color:scheme.onSurfaceVariant,fontSize:12)),
@@ -186,7 +185,7 @@ class _OtherPaneState extends State<OtherPane>{
     final rows=budgets;
     final hasOverall=rows.any((b)=>b.category.isEmpty);
     return ListView(padding:const EdgeInsets.fromLTRB(18,8,18,24),children:[
-      Card(key:const ValueKey('budget-section'),elevation:0,color:scheme.surfaceContainerLow,clipBehavior:Clip.antiAlias,
+      GlassPanel(key:const ValueKey('budget-section'),
         child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(children:[
             Icon(Icons.savings_outlined,size:20,color:scheme.primary),
@@ -287,7 +286,7 @@ class TrendBars extends StatelessWidget {
   const TrendBars(this.values,{super.key});
   @override Widget build(BuildContext context){
     final maxValue=values.fold<int>(0,(a,b)=>max(a,b.value));
-    return Card(elevation:0,color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return GlassPanel(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('明细趋势',style:Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight:FontWeight.w700)),
       if(maxValue==0)const Padding(padding:EdgeInsets.symmetric(vertical:18),child:Text('暂无带日期的记录',style:TextStyle())),
       if(maxValue>0)...[
@@ -313,7 +312,7 @@ class DistributionRing extends StatelessWidget {
   final int total;
   const DistributionRing(this.rows,this.total,{super.key});
   static const palette=[accent,Color(0xFF90AB88),Color(0xFFE0AE78),Color(0xFF718EAE),Color(0xFFB99BCB),Color(0xFFC7CFC6)];
-  @override Widget build(BuildContext context)=>Card(elevation:0,color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(
+  @override Widget build(BuildContext context)=>GlassPanel(child:Padding(
     padding:const EdgeInsets.all(13),child:Row(children:[
       Semantics(label:'分类占比环形图',child:SizedBox(width:100,height:100,child:CustomPaint(painter:_RingPainter(rows,total)))),
       const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[

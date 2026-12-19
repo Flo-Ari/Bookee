@@ -16,7 +16,7 @@ class AssetSummaryCard extends StatelessWidget {
             fontWeight:net?FontWeight.w700:FontWeight.w500,
             color:net?(cents<0?scheme.error:scheme.primary):scheme.onSurface))),
       ]));
-    return Card(elevation:0,color:scheme.surfaceContainerLow,clipBehavior:Clip.antiAlias,
+    return GlassPanel(
       child:InkWell(onTap:onEdit,child:Padding(padding:const EdgeInsets.all(16),child:Column(
         crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[

@@ -47,9 +47,7 @@ class _CategoryDialogState extends State<CategoryDialog>{
       SizedBox(height:220,child:GridView.count(crossAxisCount:5,mainAxisSpacing:5,crossAxisSpacing:5,children:[
         for(final e in categoryIcons.entries)Tooltip(message:e.key,child:InkWell(
           onTap:()=>setState(()=>selected=e.key),borderRadius:BorderRadius.circular(12),
-          child:DecoratedBox(decoration:BoxDecoration(
-            color:selected==e.key?Theme.of(context).colorScheme.primaryContainer:Theme.of(context).colorScheme.surfaceContainerLow,
-            borderRadius:BorderRadius.circular(12)),child:Icon(e.value,size:25))))
+          child:DecoratedBox(decoration:glassDecoration(context,radius:12,selected:selected==e.key),child:Icon(e.value,size:25))))
       ])),
     ]))),
     actions:[SizedBox(width:double.infinity,child:Row(children:[
@@ -152,8 +150,8 @@ class CategoryGridChoice extends StatelessWidget {
               itemCount:values.length,itemBuilder:(context,index){
                 final c=values[index],selected=c==value;
                 return Semantics(selected:selected,button:true,child:Material(
-                  color:selected?scheme.primaryContainer:scheme.surfaceContainerLow,
-                  shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:selected?scheme.primary:Colors.transparent)),
+                  color:glassTileColor(context,selected:selected),
+                  shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:selected?scheme.primary:scheme.outlineVariant)),
                   clipBehavior:Clip.antiAlias,child:InkWell(key:ValueKey('category-grid-choice-$c'),onTap:()=>Navigator.pop(sheet,c),
                     child:Center(child:Padding(padding:const EdgeInsets.all(5),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
                       Icon(icon(c),size:27,color:selected?scheme.onPrimaryContainer:scheme.onSurfaceVariant),

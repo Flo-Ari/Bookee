@@ -22,6 +22,10 @@ jobs:
           flutter-version: '3.50.3'
           cache: true
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install Pillow==11.3.0
       - run: python3 tools/prepare_platforms.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
@@ -138,6 +142,12 @@ jobs:
           flutter-version: '3.50.3'
           cache: true
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.publication.outputs.ready == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.publication.outputs.ready == 'true'
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install Pillow==11.3.0
         if: steps.publication.outputs.ready == 'true'
       - name: Configure verified permanent signing
         if: steps.publication.outputs.ready == 'true'

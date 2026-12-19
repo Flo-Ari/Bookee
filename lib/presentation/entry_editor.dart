@@ -180,10 +180,10 @@ class _EditorState extends State<Editor>{
     Widget tile(String c,{bool highlighted=false,bool feedback=false}){
       final selected=c==category&&!editing;
       return Material(
-        color:highlighted||selected?scheme.primaryContainer:scheme.surfaceContainerLow,
+        color:glassTileColor(context,selected:highlighted||selected),
         elevation:feedback?4:0,
         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(
-          color:highlighted||selected?scheme.primary:editing?scheme.outlineVariant:Colors.transparent)),
+          color:highlighted||selected?scheme.primary:scheme.outlineVariant.withValues(alpha:editing?1:.65))),
         clipBehavior:Clip.antiAlias,
         child:InkWell(key:feedback?null:ValueKey('choose-category-$c'),onTap:feedback||changing||dragActive?null:(){
           if(editing){custom(c);}
@@ -236,8 +236,8 @@ class _EditorState extends State<Editor>{
       for(final row in keys) Row(children:[
         for(final key in row) Expanded(child:Padding(padding:const EdgeInsets.all(3),
           child:SizedBox(height:keyHeight,child:Material(
-            color:key=='done'?scheme.primary:key=='+'||key=='-'||key=='clear'||key=='backspace'?scheme.secondaryContainer:scheme.surfaceContainerHighest,
-            borderRadius:BorderRadius.circular(10),clipBehavior:Clip.antiAlias,
+            color:key=='done'?scheme.primary:key=='+'||key=='-'||key=='clear'||key=='backspace'?scheme.secondaryContainer:glassTileColor(context),
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:key=='done'?scheme.primary:scheme.outlineVariant)),clipBehavior:Clip.antiAlias,
             child:InkWell(key:ValueKey('amount-key-$key'),onTap:changing?null:()=>key=='done'?save():pressAmount(key),
               child:Center(child:key=='backspace'?Icon(Icons.backspace_outlined,color:scheme.onSecondaryContainer,size:22):
                 Text(key=='done'?'完成':key=='clear'?'清空':key=='-'?'−':key,
@@ -250,7 +250,7 @@ class _EditorState extends State<Editor>{
   Widget amountPanel(ColorScheme scheme,double keyHeight,bool keyboardOpen){
     final notes=recentNotes(data.entries,type,category!);
     final total=amount.evaluatedCents;
-    return Material(elevation:3,color:scheme.surface,child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,8),
+    return GlassPanel(radius:24,margin:const EdgeInsets.fromLTRB(8,0,8,4),padding:const EdgeInsets.fromLTRB(8,8,8,8),
       child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
           Expanded(child:Text(category!,style:TextStyle(color:scheme.onSurfaceVariant,fontSize:13),maxLines:1,overflow:TextOverflow.ellipsis)),
@@ -275,7 +275,7 @@ class _EditorState extends State<Editor>{
         const SizedBox(height:4),
         if(!keyboardOpen)keypad(keyHeight,scheme)else
           FilledButton(onPressed:()=>FocusScope.of(context).unfocus(),child:const Text('返回数字键盘')),
-      ])));
+      ]));
   }
 
   @override Widget build(BuildContext context){
@@ -284,7 +284,7 @@ class _EditorState extends State<Editor>{
     return PopScope(canPop:!changing&&!dragActive,child:Scaffold(
       appBar:AppBar(title:Text(widget.initial==null?'记一笔':'编辑账单'),
         leading:IconButton(tooltip:'取消',onPressed:changing||dragActive?null:()=>Navigator.pop(context),icon:const Icon(Icons.close))),
-      body:SafeArea(child:LayoutBuilder(builder:(context,constraints){
+      body:GlassBackdrop(child:SafeArea(child:LayoutBuilder(builder:(context,constraints){
         final keyHeight=(constraints.maxHeight*.075).clamp(34.0,54.0).toDouble();
         return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Padding(padding:const EdgeInsets.fromLTRB(14,2,14,5),child:Row(children:[
@@ -306,7 +306,7 @@ class _EditorState extends State<Editor>{
           Expanded(child:categoryGrid(scheme)),
           if(category!=null&&!editing)amountPanel(scheme,keyHeight,keyboardOpen),
         ]);
-      })),
+      }))),
     ));
   }
 }

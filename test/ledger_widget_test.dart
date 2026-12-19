@@ -61,6 +61,8 @@ void main() {
     final app=tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.theme!.colorScheme.surface,Colors.white);
     expect(app.darkTheme!.colorScheme.surface,Colors.black);
+    expect(find.byType(GlassBackdrop),findsOneWidget);
+    expect(find.ancestor(of:find.byType(NavigationBar),matching:find.byType(GlassPanel)),findsOneWidget);
     expect(find.byKey(const ValueKey('records-summary')),findsOneWidget);
     expect(find.text('按月'),findsNothing);
     await tester.tap(find.text('概览'));await tester.pumpAndSettle();

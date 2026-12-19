@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ part 'category_widgets.dart';
 part 'bill_overview.dart';
 part 'entry_editor.dart';
 part 'asset_widgets.dart';
+part 'glass_theme.dart';
 
 const accent=Color(0xFF297D70);
 
@@ -45,28 +47,7 @@ class LedgerApp extends StatefulWidget {
 class _LedgerAppState extends State<LedgerApp>{
   ThemeMode mode=ThemeMode.system;
   @override void initState(){super.initState();widget.db.preference('theme').then((v){if(mounted)setState(()=>mode=ThemeMode.values.firstWhere((m)=>m.name==v,orElse:()=>ThemeMode.system));});}
-  ThemeData theme(Brightness brightness){
-    final dark=brightness==Brightness.dark;
-    final scheme=ColorScheme.fromSeed(seedColor:const Color(0xFF80A69A),brightness:brightness).copyWith(
-      surface:dark?Colors.black:Colors.white,
-      surfaceDim:dark?Colors.black:const Color(0xFFF3F3F3),
-      surfaceBright:dark?const Color(0xFF202020):Colors.white,
-      surfaceContainerLowest:dark?Colors.black:Colors.white,
-      surfaceContainerLow:dark?const Color(0xFF121212):const Color(0xFFF7F7F7),
-      surfaceContainer:dark?const Color(0xFF181818):const Color(0xFFF3F3F3),
-      surfaceContainerHigh:dark?const Color(0xFF202020):const Color(0xFFEEEEEE),
-      surfaceContainerHighest:dark?const Color(0xFF292929):const Color(0xFFE8E8E8),
-      onSurface:dark?const Color(0xFFF5F5F5):const Color(0xFF202020),
-      onSurfaceVariant:dark?const Color(0xFFBDBDBD):const Color(0xFF606060),
-      outline:dark?const Color(0xFF777777):const Color(0xFF898989),
-      outlineVariant:dark?const Color(0xFF363636):const Color(0xFFDDDDDD),
-    );
-    return ThemeData(useMaterial3:true,colorScheme:scheme,scaffoldBackgroundColor:scheme.surface,
-      navigationBarTheme:NavigationBarThemeData(backgroundColor:scheme.surface,indicatorColor:scheme.primaryContainer),
-      appBarTheme:AppBarTheme(backgroundColor:scheme.surface,foregroundColor:scheme.onSurface,elevation:0),
-      inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:scheme.surfaceContainerLow,
-        border:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide.none)));
-  }
+  ThemeData theme(Brightness brightness)=>bookeeTheme(brightness);
   @override Widget build(BuildContext context)=>MaterialApp(
     title:'步齐记账',debugShowCheckedModeBanner:false,locale:const Locale('zh','CN'),
     supportedLocales:const [Locale('zh','CN'),Locale('en','US')],localizationsDelegates:GlobalMaterialLocalizations.delegates,
@@ -219,7 +200,7 @@ class _HomeState extends State<Home> {
         statusBarColor:Colors.transparent,systemNavigationBarColor:Theme.of(context).colorScheme.surface,
         systemNavigationBarIconBrightness:dark?Brightness.light:Brightness.dark),
       child:Scaffold(
-      body:SafeArea(bottom:false,child:data==null
+      body:GlassBackdrop(child:SafeArea(bottom:false,child:data==null
         ? Center(child:error==null?const CircularProgressIndicator():Text('读取失败：$error'))
         : IndexedStack(index:page,children:[
           RecordsPane(data!,key:ValueKey(recordScope),initialType:recordType,initialCategory:recordCategory,initialPeriod:recordPeriod,
@@ -232,18 +213,18 @@ class _HomeState extends State<Home> {
             onDeleteAnnual:(b)async{if(await confirm('删除预算？','仅移除预算，不影响账单。'))await action(()async{
               await widget.db.removeAnnualBudget(b.year,b.category);await _load();notice('预算已删除');});}),
           settings(),
-        ])),
+        ]))),
       floatingActionButton:page<=1&&data!=null?FloatingActionButton.extended(
         onPressed:busy?null:()=>edit(),
         icon:const Icon(Icons.add),label:const Text('记一笔')):null,
-      bottomNavigationBar:NavigationBar(selectedIndex:page,
+      bottomNavigationBar:GlassPanel(margin:const EdgeInsets.fromLTRB(10,0,10,4),radius:25,child:NavigationBar(selectedIndex:page,
         onDestinationSelected:(v)=>setState(()=>page=v),
         destinations:const [
           NavigationDestination(icon:Icon(Icons.receipt_long_outlined),selectedIcon:Icon(Icons.receipt_long),label:'明细'),
           NavigationDestination(icon:Icon(Icons.insights_outlined),selectedIcon:Icon(Icons.insights),label:'概览'),
           NavigationDestination(icon:Icon(Icons.widgets_outlined),selectedIcon:Icon(Icons.widgets),label:'其他'),
           NavigationDestination(icon:Icon(Icons.storage_outlined),selectedIcon:Icon(Icons.storage),label:'备份'),
-        ]),
+        ])),
     ));
   }
 
@@ -385,26 +366,27 @@ class _HomeState extends State<Home> {
       actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('关闭'))]));
   }
 
+  Widget settingsGroup(List<Widget> children)=>GlassPanel(padding:const EdgeInsets.fromLTRB(14,12,14,6),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:children));
   Widget settings()=>ListView(padding:const EdgeInsets.fromLTRB(18,10,18,30),children:[
-    const Text('外观',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+    settingsGroup([const Text('外观',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
     ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.brightness_6_outlined),title:const Text('主题'),
       trailing:CompactChoice<ThemeMode>(value:widget.mode,values:ThemeMode.values,
         label:(v)=>switch(v){ThemeMode.system=>'跟随系统',ThemeMode.light=>'浅色',ThemeMode.dark=>'深色'},
         icon:(v)=>switch(v){ThemeMode.system=>Icons.brightness_auto,ThemeMode.light=>Icons.light_mode_outlined,ThemeMode.dark=>Icons.dark_mode_outlined},onChange:widget.onTheme)),
-    SwitchListTile(contentPadding:EdgeInsets.zero,secondary:const Icon(Icons.volume_up_outlined),title:const Text('记账音效'),value:soundEnabled,onChanged:(v)=>action(()async{await widget.db.setPreference('entry_sound',v?'on':'off');if(mounted)setState(()=>soundEnabled=v);})),
+    SwitchListTile(contentPadding:EdgeInsets.zero,secondary:const Icon(Icons.volume_up_outlined),title:const Text('记账音效'),value:soundEnabled,onChanged:(v)=>action(()async{await widget.db.setPreference('entry_sound',v?'on':'off');if(mounted)setState(()=>soundEnabled=v);})),]),
     const SizedBox(height:12),
-    const Text('文件迁移',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+    settingsGroup([const Text('文件迁移',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
     item(Icons.file_upload_outlined,'导出账本',exportWorkbook),
-    item(Icons.file_download_outlined,'导入账本',importWorkbook),
+    item(Icons.file_download_outlined,'导入账本',importWorkbook),]),
     if(!kIsWeb)...[
-      const SizedBox(height:16),const Text('云备份',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+      const SizedBox(height:12),settingsGroup([const Text('云备份',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
       item(Icons.settings_outlined,'配置云',configureCloud),
       item(Icons.cloud_upload_outlined,'手动备份',uploadCloud),
-      item(Icons.cloud_download_outlined,'恢复云备份',()=>cloudProvider=='Cloudflare'?action(()async{await restore(await CloudBackup.download());}):importWorkbook()),
-      const SizedBox(height:16),
+      item(Icons.cloud_download_outlined,'恢复云备份',()=>cloudProvider=='Cloudflare'?action(()async{await restore(await CloudBackup.download());}):importWorkbook()),]),
+      const SizedBox(height:12),settingsGroup([
       FutureBuilder<String>(future:AppUpdater.installedVersion(),builder:(c,s)=>Text('应用版本 ${s.data??''}',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
       item(Icons.system_update_alt,'检查更新',checkUpdate),
-      if(AppUpdater.isIOS)item(Icons.autorenew,'续签与更新',renewalGuide),
+      if(AppUpdater.isIOS)item(Icons.autorenew,'续签与更新',renewalGuide),]),
     ],
     if(busy) LinearProgressIndicator(value:updateProgress),
   ]);
@@ -421,8 +403,8 @@ class Empty extends StatelessWidget {
 class CategoryRow extends StatelessWidget{
   final String name;final String? icon;final int cents,max;final double percent;
   const CategoryRow({super.key,required this.name,this.icon,required this.cents,required this.max,required this.percent});
-  @override Widget build(BuildContext context)=>Container(margin:const EdgeInsets.only(bottom:7),
-    padding:const EdgeInsets.fromLTRB(12,13,12,13),decoration:BoxDecoration(color:Theme.of(context).colorScheme.surfaceContainerLow,borderRadius:BorderRadius.circular(16)),
+  @override Widget build(BuildContext context)=>GlassPanel(blur:false,radius:16,margin:const EdgeInsets.only(bottom:7),
+    padding:const EdgeInsets.fromLTRB(12,13,12,13),
     child:Row(children:[
       Container(width:43,height:43,decoration:BoxDecoration(color:Theme.of(context).colorScheme.primaryContainer,borderRadius:BorderRadius.circular(13)),
         child:Icon(iconFor(name,icon),color:Theme.of(context).colorScheme.onPrimaryContainer,size:23)),

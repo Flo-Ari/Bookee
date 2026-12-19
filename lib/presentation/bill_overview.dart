@@ -18,8 +18,7 @@ class BillBalanceCard extends StatelessWidget {
       FittedBox(alignment:Alignment.centerLeft,fit:BoxFit.scaleDown,
         child:Text('¥${money(value)}',style:TextStyle(color:scheme.onSurface,fontWeight:FontWeight.w700,fontSize:18))),
     ]);
-    return Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(
-      color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(20)),
+    return GlassPanel(padding:const EdgeInsets.all(18),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[
           const Expanded(child:Text('年结余',style:TextStyle(fontSize:14,fontWeight:FontWeight.w600))),
@@ -62,7 +61,7 @@ class BillTable extends StatelessWidget {
             color:heading?scheme.onSurfaceVariant:negative?scheme.error:scheme.onSurface)))));
     if(rows.isEmpty)return const Padding(padding:EdgeInsets.symmetric(vertical:20),child:Center(child:Text('暂无账单')));
     final scope=annual?'年':'月';
-    return Material(color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(16),clipBehavior:Clip.antiAlias,
+    return GlassPanel(radius:16,
       child:Column(children:[
         Padding(padding:const EdgeInsets.fromLTRB(12,14,12,10),child:Row(children:[
           cell(annual?'年份':'月份',heading:true,first:true),
@@ -96,7 +95,7 @@ class DailyBillCalendar extends StatelessWidget {
     final first=DateTime(month.year,month.month);
     final days=DateTime(month.year,month.month+1,0).day,offset=first.weekday-1;
     final flows=dailyCashFlow(filterEntries(data.entries,month:monthKey(month)));
-    return Material(color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(16),child:Padding(
+    return GlassPanel(radius:16,child:Padding(
       padding:const EdgeInsets.all(7),child:Column(children:[
         Row(children:[for(final d in ['一','二','三','四','五','六','日'])Expanded(
           child:Center(child:Text(d,style:TextStyle(fontSize:12,color:scheme.onSurfaceVariant))))]),
