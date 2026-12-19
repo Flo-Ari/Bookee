@@ -10,41 +10,35 @@ ROOT=Path(__file__).resolve().parents[1]
 BACKGROUND=(41,125,112,255)   # bookee theme color, solid edge to edge
 INK=(255,255,255,255)
 
-def stroke(x,y,a,b,width):
-    dx=b[0]-a[0];dy=b[1]-a[1]
-    f=max(0.,min(1.,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)))
-    return (x-(a[0]+f*dx))**2+(y-(a[1]+f*dy))**2<=(width/2)**2
+def contains(x,y,polygon):
+    # Convex polygon containment; coordinates normalized to the icon canvas.
+    signs=[]
+    for (ax,ay),(bx,by) in zip(polygon,polygon[1:]+polygon[:1]):
+        signs.append((bx-ax)*(y-ay)-(by-ay)*(x-ax))
+    return all(v>=0 for v in signs) or all(v<=0 for v in signs)
 
-def cubic(a,b,c,d,steps=20):
-    points=[]
-    for i in range(steps+1):
-        t=i/steps;u=1-t
-        points.append(tuple(u**3*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t**3*d[k] for k in range(2)))
-    return list(zip(points,points[1:]))
-
-# The two arms curve out and curl in like symmetrical ram horns.
-LEFT_HORN=(
-    cubic((.50,.47),(.40,.42),(.25,.38),(.25,.26))
-    + cubic((.25,.26),(.25,.15),(.39,.13),(.40,.24))
+# Straight, squared-off yuan sign, with deliberate angular cuts.
+ARMS=(
+    ((.275,.225),(.365,.225),(.54,.465),(.46,.505)),
+    ((.635,.225),(.725,.225),(.54,.505),(.46,.465)),
 )
-LINES=LEFT_HORN+[
-    ((1-a[0],a[1]),(1-b[0],b[1])) for a,b in LEFT_HORN
-]+[
-    ((.50,.47),(.50,.76)),
-    ((.34,.49),(.66,.49)), ((.34,.60),(.66,.60)),
-]
-WIDTH=.052
+BARS=(
+    ((.305,.465),(.695,.465),(.695,.535),(.305,.535)),
+    ((.305,.575),(.695,.575),(.695,.645),(.305,.645)),
+)
+# One subtle incision on the upper bar, no separate decorative strokes.
+NOTCH=((.626,.465),(.652,.465),(.618,.506))
+
 def color(x,y,adaptive):
-    # Adaptive icon uses the inner safe area; the system crops the background.
     if adaptive:
         x=(x-.5)/.81+.5;y=(y-.5)/.81+.5
     c=(0,0,0,0) if adaptive else BACKGROUND
-    if .21<=x<=.79 and .14<=y<=.80:
-        for a,b in LINES:
-            if (min(a[0],b[0])-WIDTH/2<=x<=max(a[0],b[0])+WIDTH/2
-                and min(a[1],b[1])-WIDTH/2<=y<=max(a[1],b[1])+WIDTH/2
-                and stroke(x,y,a,b,WIDTH)):
-                return INK
+    if not (.27<=x<=.73 and .225<=y<=.775):
+        return c
+    if contains(x,y,NOTCH):
+        return c
+    if (.46<=x<=.54 and .445<=y<=.775) or any(contains(x,y,p) for p in ARMS+BARS):
+        return INK
     return c
 
 def render(path,size,adaptive=False):
