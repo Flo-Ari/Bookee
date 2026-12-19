@@ -1,0 +1,22 @@
+name: Cancel unapproved icon build
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cancel-icon-release.yml']
+permissions:
+  actions: write
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel superseded unapproved build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=50453090424
+          status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.status')
+          if [ "$status" != completed ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/cancel"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '{status,conclusion}'
